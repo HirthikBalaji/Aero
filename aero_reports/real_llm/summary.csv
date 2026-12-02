@@ -1,0 +1,3 @@
+policy,backend,throughput_tps,throughput_ci_low,throughput_ci_high,p50_ms,p95_ms,p99_ms,ttft_p95_ms,itl_ms,peak_ram_mb,peak_vram_mb,gpu_util_pct,kv_hit_pct,energy_j,sla_compliant
+baseline_fifo,ollama,7.377,7.377,7.377,14326.200,22841.248,23711.295,20697.615,66.799,81.29,0.00,0.00,0.00,3014.024,false
+aero_adaptive,ollama,23.049,23.049,23.049,7666.000,10413.345,10776.922,9238.678,35.581,82.04,774.23,55.00,11.56,1518.490,false

@@ -1,0 +1,18 @@
+name: aero_mixed_rag_evaluation
+description: Controlled comparison of FIFO, Static Batching, Throughput-Greedy, and AERO Joint Adaptive Scheduling on mixed-length RAG workloads.
+model: configs/sample_llama_1.5b.gguf
+workload: configs/workload_mixed.json
+trials: 5
+backend: calibrated
+output_dir: aero_reports
+sla:
+  max_p95_latency_ms: 1150.0
+  max_p99_latency_ms: 1200.0
+  max_ttft_ms: 750.0
+  max_ram_mb: 12288.0
+  max_vram_mb: 6144.0
+policies:
+  - baseline_fifo
+  - static_batch_4
+  - throughput_greedy
+  - aero_adaptive

@@ -1,0 +1,17 @@
+name: real_minilm_intel_xpu_benchmark
+description: Real Hugging Face all-MiniLM-L6-v2 (model.safetensors, 90.4 MB) executed natively on Intel Arc Graphics (xpu:0) via PyTorch XPU + SYCL.
+model: C:\Users\Suz Machine Tech\.cache\huggingface\hub\models--sentence-transformers--all-MiniLM-L6-v2\snapshots\1110a243fdf4706b3f48f1d95db1a4f5529b4d41\model.safetensors
+workload: configs/workload_real_llm.json
+trials: 2
+backend: pytorch_xpu
+output_dir: aero_reports/real_xpu
+sla:
+  max_p95_latency_ms: 1500.0
+  max_p99_latency_ms: 2000.0
+  max_ttft_ms: 1500.0
+  max_ram_mb: 8192.0
+  max_vram_mb: 4096.0
+policies:
+  - baseline_fifo
+  - static_batch_4
+  - aero_adaptive

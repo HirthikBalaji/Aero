@@ -1,0 +1,4 @@
+policy,backend,throughput_tps,throughput_ci_low,throughput_ci_high,p50_ms,p95_ms,p99_ms,ttft_p95_ms,itl_ms,peak_ram_mb,peak_vram_mb,gpu_util_pct,kv_hit_pct,energy_j,sla_compliant
+baseline_fifo,pytorch_xpu,648.277,-301.984,1598.537,238.195,379.909,407.802,379.909,1.571,1926.61,156.20,68.00,0.00,36.211,true
+static_batch_4,pytorch_xpu,1412.829,1399.249,1426.408,76.972,153.514,156.368,153.514,1.330,1926.75,156.20,68.00,0.00,16.873,true
+aero_adaptive,pytorch_xpu,1448.165,1377.156,1519.174,79.714,153.400,155.835,153.400,1.407,1926.76,156.20,68.00,0.00,18.598,true

@@ -1,0 +1,22 @@
+[package]
+name = "aero-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aero"
+path = "src/main.rs"
+
+[dependencies]
+aero-core = { path = "../aero-core" }
+aero-profiler = { path = "../aero-profiler" }
+aero-analyzer = { path = "../aero-analyzer" }
+aero-adapters = { path = "../aero-adapters" }
+aero-scheduler = { path = "../aero-scheduler" }
+aero-benchmark = { path = "../aero-benchmark" }
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true

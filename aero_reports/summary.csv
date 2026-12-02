@@ -1,0 +1,5 @@
+policy,backend,throughput_tps,throughput_ci_low,throughput_ci_high,p50_ms,p95_ms,p99_ms,ttft_p95_ms,itl_ms,peak_ram_mb,peak_vram_mb,gpu_util_pct,kv_hit_pct,energy_j,sla_compliant
+baseline_fifo,calibrated_hw_model,22.221,22.221,22.221,18113.046,32907.336,33847.962,32413.487,11.377,1009.70,0.00,0.00,0.00,14437.215,false
+static_batch_4,calibrated_hw_model,280.534,280.439,280.628,1063.590,1733.384,1860.818,1355.144,8.088,470.39,943.70,58.82,0.00,487.022,false
+throughput_greedy,calibrated_hw_model,385.546,385.530,385.561,532.262,1186.587,1239.252,799.839,8.180,470.39,943.70,66.20,0.00,251.860,false
+aero_adaptive,calibrated_hw_model,446.522,446.522,446.522,540.577,1108.624,1157.165,703.992,8.108,506.39,979.70,59.10,27.13,310.010,true

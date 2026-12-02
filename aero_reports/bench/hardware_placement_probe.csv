@@ -1,0 +1,9 @@
+backend,batch_size,throughput_tps_mean,throughput_tps_std,latency_ms_mean,h2d_ms_mean
+pytorch_cpu,1,1862.07,562.73,9.0,0.12
+pytorch_cpu,4,3259.68,236.32,19.69,0.32
+pytorch_cpu,8,2662.71,458.7,48.8,0.81
+pytorch_xpu,1,71.75,5.65,223.69,1.75
+pytorch_xpu,4,264.63,1.05,241.84,1.02
+pytorch_xpu,8,435.26,9.76,294.15,1.7
+onnxruntime_cpu,1,5803.09,1071.29,2.8,0.0
+onnxruntime_cpu,4,27379.07,33972.83,10.16,0.0

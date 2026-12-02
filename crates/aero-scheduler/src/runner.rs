@@ -1,0 +1,244 @@
+use crate::controller::AeroAdaptiveController;
+use crate::kv_cache::PrefixKvCache;
+use aero_adapters::InferenceBackend;
+use aero_analyzer::BottleneckAnalyzer;
+use aero_core::{
+    BatchingStrategy, BenchmarkMetrics, BottleneckDiagnosis, ExecutionPolicy, HardwareProfile,
+    InferenceRequest, MemoryPolicy, ModelDescriptor, RequestTelemetry, Result,
+    SchedulerDecisionEvent, SchedulerMode, SlaTargets, WorkloadTrace,
+};
+use aero_profiler::aggregate_metrics;
+
+#[derive(Debug, Clone)]
+pub struct RunOutcome {
+    pub policy: ExecutionPolicy,
+    pub backend_mode: String,
+    pub metrics: BenchmarkMetrics,
+    pub records: Vec<RequestTelemetry>,
+    pub diagnosis: BottleneckDiagnosis,
+    pub decisions: Vec<SchedulerDecisionEvent>,
+    pub total_wall_ms: f64,
+}
+
+/// Executes a workload trace under a chosen policy and backend, collecting full telemetry
+/// and running online adaptive control when `SchedulerMode::AeroAdaptive` is selected.
+pub fn run_workload(
+    trace: &WorkloadTrace,
+    initial_policy: &ExecutionPolicy,
+    model: &ModelDescriptor,
+    hw: &HardwareProfile,
+    sla: &SlaTargets,
+    backend: &dyn InferenceBackend,
+) -> Result<RunOutcome> {
+    let summary = trace.summarize();
+    let mut requests = trace.requests.clone();
+    requests.sort_by(|a, b| {
+        a.arrival_time_ms
+            .partial_cmp(&b.arrival_time_ms)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
+    let mut controller = AeroAdaptiveController::new();
+    let (mut policy, mut decisions) = if initial_policy.mode == SchedulerMode::AeroAdaptive {
+        controller.seed_policy(&requests, hw, sla)
+    } else {
+        (initial_policy.clone(), Vec::new())
+    };
+
+    let mut kv_cache = PrefixKvCache::new(policy.kv_cache_budget_mb);
+    let mut all_records: Vec<RequestTelemetry> = Vec::with_capacity(requests.len());
+
+    let mut idx = 0usize;
+    let mut sim_clock_ms = requests.first().map(|r| r.arrival_time_ms).unwrap_or(0.0);
+    let first_arrival = sim_clock_ms;
+    let window_size = (requests.len() / 4).clamp(6, 20);
+    let mut window_start = 0usize;
+    let mut window_start_clock = sim_clock_ms;
+
+    while idx < requests.len() {
+        if sim_clock_ms < requests[idx].arrival_time_ms {
+            sim_clock_ms = requests[idx].arrival_time_ms;
+        }
+
+        // Form a batch respecting batch_wait_ms and max_batch_size
+        let wait_until = sim_clock_ms + policy.batch_wait_ms;
+        let mut ready_indices: Vec<usize> = Vec::new();
+        let mut scan = idx;
+        while scan < requests.len()
+            && ready_indices.len() < policy.max_batch_size * 2
+            && (requests[scan].arrival_time_ms <= wait_until || ready_indices.is_empty())
+        {
+            ready_indices.push(scan);
+            scan += 1;
+            if policy.max_batch_size == 1 {
+                break;
+            }
+        }
+
+        // Select up to max_batch_size from ready_indices; if LengthBucketedAdaptive, group
+        // compatible-length ready requests together to eliminate head-of-line prefill blocking.
+        let batch_end = if policy.batching == BatchingStrategy::LengthBucketedAdaptive
+            && ready_indices.len() > 1
+        {
+            let ready_end = idx + ready_indices.len();
+            let anchor_len = requests[idx].prompt_tokens.max(1) as f64;
+            let mut in_bucket: Vec<InferenceRequest> = Vec::with_capacity(policy.max_batch_size);
+            let mut deferred: Vec<InferenceRequest> = Vec::new();
+            for req in requests[idx..ready_end].iter().cloned() {
+                let ratio = (req.prompt_tokens.max(1) as f64) / anchor_len;
+                if in_bucket.len() < policy.max_batch_size && (0.35..=2.8).contains(&ratio) {
+                    in_bucket.push(req);
+                } else {
+                    deferred.push(req);
+                }
+            }
+            let count = in_bucket.len();
+            let mut reordered = in_bucket;
+            reordered.extend(deferred);
+            requests[idx..ready_end].clone_from_slice(&reordered);
+            idx + count
+        } else {
+            (idx + policy.max_batch_size).min(idx + ready_indices.len())
+        };
+
+        let batch_slice = &requests[idx..batch_end];
+        let batch_refs: Vec<&InferenceRequest> = batch_slice.iter().collect();
+        let latest_arrival = batch_slice
+            .iter()
+            .map(|r| r.arrival_time_ms)
+            .fold(sim_clock_ms, f64::max);
+        let dispatch_clock = sim_clock_ms.max(latest_arrival);
+
+        let queue_waits: Vec<f64> = batch_slice
+            .iter()
+            .map(|r| (dispatch_clock - r.arrival_time_ms).max(0.0))
+            .collect();
+
+        let kv_enabled = matches!(
+            policy.memory,
+            MemoryPolicy::PrefixKvReuse | MemoryPolicy::PagedEviction
+        );
+        let cache_hits: Vec<usize> = batch_slice
+            .iter()
+            .map(|r| {
+                kv_cache.access_or_insert(
+                    r.prefix_key.as_deref(),
+                    r.shared_prefix_tokens,
+                    model.kv_bytes_per_token(),
+                    kv_enabled,
+                )
+            })
+            .collect();
+
+        let batch_records = backend.execute_batch(
+            &batch_refs,
+            &queue_waits,
+            &cache_hits,
+            &policy,
+            model,
+            hw,
+            kv_cache.used_mb(),
+        )?;
+
+        // Advance simulation clock by batch execution duration (excluding queue wait)
+        let batch_exec_ms = batch_records
+            .iter()
+            .map(|r| r.e2e_latency_ms - r.timings.queue_wait_ms)
+            .fold(0.0_f64, f64::max);
+        let concurrency_divisor = (policy.concurrency_limit.max(1) as f64).sqrt().min(2.2);
+        sim_clock_ms = dispatch_clock + (batch_exec_ms / concurrency_divisor);
+
+        all_records.extend(batch_records);
+        idx = batch_end;
+
+        // Online closed-loop adaptation
+        if policy.mode == SchedulerMode::AeroAdaptive
+            && (all_records.len() - window_start >= window_size || idx == requests.len())
+            && idx < requests.len()
+        {
+            let window_slice = &all_records[window_start..];
+            let w_wall = (sim_clock_ms - window_start_clock).max(1.0);
+            if let Some(ev) = controller.adapt(
+                &mut policy,
+                window_slice,
+                w_wall,
+                hw,
+                &summary,
+                sla,
+                kv_cache.pressure_ratio(),
+            ) {
+                decisions.push(ev);
+            }
+            window_start = all_records.len();
+            window_start_clock = sim_clock_ms;
+        }
+    }
+
+    let total_wall_ms = (sim_clock_ms - first_arrival).max(1.0);
+    let metrics = aggregate_metrics(&all_records, total_wall_ms, sla);
+    let diagnosis =
+        BottleneckAnalyzer::diagnose(&all_records, total_wall_ms, hw, Some(&summary), sla);
+
+    Ok(RunOutcome {
+        policy,
+        backend_mode: backend.mode().as_str().to_string(),
+        metrics,
+        records: all_records,
+        diagnosis,
+        decisions,
+        total_wall_ms,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aero_adapters::CalibratedBackend;
+    use aero_core::RequestKind;
+    use aero_profiler::HardwareProfiler;
+
+    #[test]
+    fn test_aero_adaptive_improves_over_fifo() {
+        let hw = HardwareProfiler::probe(false);
+        let model = ModelDescriptor::synthetic_llm("test-1.5b", 1500.0);
+        let sla = SlaTargets {
+            max_p95_latency_ms: 900.0,
+            max_p99_latency_ms: 1400.0,
+            max_ttft_ms: 400.0,
+            max_ram_mb: 12288.0,
+            max_vram_mb: 8192.0,
+        };
+
+        let requests: Vec<InferenceRequest> = (0..32)
+            .map(|i| InferenceRequest {
+                id: format!("r-{i}"),
+                arrival_time_ms: (i as f64) * 8.0,
+                prompt: None,
+                prompt_tokens: if i % 5 == 0 { 512 } else { 128 },
+                max_new_tokens: 32,
+                prefix_key: Some("sys_prompt_v1".to_string()),
+                shared_prefix_tokens: 96,
+                kind: RequestKind::RagQuery,
+                sla_deadline_ms: None,
+                payload_transfer_bytes: None,
+            })
+            .collect();
+
+        let trace = WorkloadTrace {
+            name: "mixed_rag".to_string(),
+            description: "Mixed length with shared prefix".to_string(),
+            requests,
+        };
+
+        let fifo = ExecutionPolicy::baseline_fifo();
+        let aero = ExecutionPolicy::aero_initial(hw.gpu.available);
+
+        let res_fifo = run_workload(&trace, &fifo, &model, &hw, &sla, &CalibratedBackend).unwrap();
+        let res_aero = run_workload(&trace, &aero, &model, &hw, &sla, &CalibratedBackend).unwrap();
+
+        assert!(
+            res_aero.metrics.throughput_tokens_per_sec > res_fifo.metrics.throughput_tokens_per_sec
+        );
+        assert!(res_aero.metrics.kv_cache_hit_rate_pct > 20.0);
+    }
+}

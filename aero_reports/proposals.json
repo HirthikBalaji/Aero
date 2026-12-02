@@ -1,0 +1,28 @@
+[
+  {
+    "id": "opt-aero_adaptive",
+    "title": "Adopt `aero_adaptive` Execution Policy",
+    "rationale": "Addresses baseline bottleneck (SlaTailLatencyViolation): throughput +1909.5%, p95 -96.6%, p99 -96.6%, KV hit rate 27.1% while meeting SLA targets.",
+    "baseline_policy": "baseline_fifo",
+    "recommended_policy": {
+      "name": "aero_adaptive",
+      "mode": "aero_adaptive",
+      "placement": "gpu_only",
+      "batching": "length_bucketed_adaptive",
+      "memory": "prefix_kv_reuse",
+      "max_batch_size": 12,
+      "batch_wait_ms": 4.0,
+      "concurrency_limit": 8,
+      "kv_cache_budget_mb": 3072.0,
+      "gpu_layer_ratio": 1.0,
+      "prefill_chunk_tokens": 256
+    },
+    "throughput_delta_pct": 1909.4744431694153,
+    "p95_latency_delta_pct": -96.63107442388014,
+    "p99_latency_delta_pct": -96.58128688561617,
+    "ttft_delta_pct": -97.828089917962,
+    "vram_delta_pct": 97869.66552734374,
+    "sla_compliant": true,
+    "status": "accepted"
+  }
+]

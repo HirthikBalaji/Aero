@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/aero-core",
+    "crates/aero-profiler",
+    "crates/aero-analyzer",
+    "crates/aero-scheduler",
+    "crates/aero-adapters",
+    "crates/aero-benchmark",
+    "crates/aero-cli",
+    "crates/aero-py",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+authors = ["AERO Runtime Contributors"]
+repository = "https://github.com/aero-runtime/aero"
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4.5", features = ["derive"] }
+rayon = "1.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sysinfo = "0.33"
+thiserror = "2"
+tiny_http = "0.12"
+uuid = { version = "1", features = ["v4", "serde"] }

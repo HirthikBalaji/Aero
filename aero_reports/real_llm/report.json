@@ -1,0 +1,332 @@
+{
+  "experiment_name": "real_tev1_gguf_ollama_benchmark",
+  "generated_at": "2026-12-01T18:41:37.128548900Z",
+  "hardware": {
+    "host_os": "windows",
+    "arch": "x86_64",
+    "cpu": {
+      "brand": "Intel(R) Core(TM) Ultra 7 155H",
+      "physical_cores": 16,
+      "logical_threads": 22,
+      "base_freq_mhz": 1400,
+      "estimated_gflops": 608.0,
+      "estimated_mem_bw_gbps": 76.8
+    },
+    "gpu": {
+      "name": "Intel(R) Arc(TM) Graphics",
+      "vendor": "intel_xpu",
+      "available": true,
+      "total_vram_mb": 7933.00390625,
+      "free_vram_mb": 6346.403125000001,
+      "estimated_gflops": 3600.0,
+      "estimated_vram_bw_gbps": 110.0,
+      "h2d_bw_gbps": 38.0,
+      "unified_memory": true
+    },
+    "memory": {
+      "total_ram_mb": 15866.0078125,
+      "available_ram_mb": 4133.14453125
+    }
+  },
+  "model": {
+    "name": "Tev1 0.8B Experimental",
+    "path": "C:\\Users\\Suz Machine Tech\\.ollama\\models\\blobs\\sha256-fa9732e3924db99f614181a7a28384a0891ae17f478db228a47c989462b2405a",
+    "format": "gguf",
+    "architecture": "qwen35",
+    "parameter_count_millions": 765.8900226415094,
+    "hidden_dim": 1024,
+    "num_layers": 24,
+    "num_heads": 8,
+    "num_kv_heads": 2,
+    "context_length": 262144,
+    "bytes_per_param": 1.06,
+    "quantization": "Q8_0",
+    "weight_size_mb": 774.2342224121094,
+    "metadata": {
+      "general.architecture": "qwen35",
+      "general.base_model.0.name": "Qwen3.5 0.8B",
+      "general.base_model.0.organization": "Qwen",
+      "general.base_model.0.repo_url": "https://huggingface.co/Qwen/Qwen3.5-0.8B",
+      "general.base_model.count": "1",
+      "general.basename": "Tev1",
+      "general.file_type": "7",
+      "general.finetune": "experimental",
+      "general.name": "Tev1 0.8B Experimental",
+      "general.quantization_version": "2",
+      "general.size_label": "0.8B",
+      "general.tags": "[array len=5]",
+      "general.type": "model",
+      "gguf.kv_count": "41",
+      "gguf.tensor_count": "320",
+      "gguf.version": "3",
+      "ollama.model": "tev1:0.8b",
+      "qwen35.attention.head_count": "8",
+      "qwen35.attention.head_count_kv": "2",
+      "qwen35.attention.key_length": "256",
+      "qwen35.attention.layer_norm_rms_epsilon": "0.0000",
+      "qwen35.attention.recurrent_layers": "[array len=24]",
+      "qwen35.attention.value_length": "256",
+      "qwen35.block_count": "24",
+      "qwen35.context_length": "262144",
+      "qwen35.embedding_length": "1024",
+      "qwen35.feed_forward_length": "3584",
+      "qwen35.full_attention_interval": "4",
+      "qwen35.rope.dimension_count": "64",
+      "qwen35.rope.dimension_sections": "[array len=4]",
+      "qwen35.rope.freq_base": "10000000.0000",
+      "qwen35.ssm.conv_kernel": "4",
+      "qwen35.ssm.group_count": "16",
+      "qwen35.ssm.inner_size": "2048",
+      "qwen35.ssm.state_size": "128",
+      "qwen35.ssm.time_step_rank": "16",
+      "tokenizer.chat_template": "{%- set image_count = namespace(value=0) %}\n{%- set video_count = namespace(value=0) %}\n{%- macro render_content(content, do_vision_count, is_system_content=false) %}\n    {%- if content is string %}\n        {{- content }}\n    {%- elif content is iterable and content is not mapping %}\n        {%- for item in content %}\n            {%- if 'image' in item or 'image_url' in item or item.type == 'image' %}\n                {%- if is_system_content %}\n                    {{- raise_exception('System message cannot contain images.') }}\n                {%- endif %}\n                {%- if do_vision_count %}\n                    {%- set image_count.value = image_count.value + 1 %}\n                {%- endif %}\n                {%- if add_vision_id %}\n                    {{- 'Picture ' ~ image_count.value ~ ': ' }}\n                {%- endif %}\n                {{- '<|vision_start|><|image_pad|><|vision_end|>' }}\n            {%- elif 'video' in item or item.type == 'video' %}\n                {%- if is_system_content %}\n                    {{- raise_exception('System message cannot contain videos.') }}\n                {%- endif %}\n                {%- if do_vision_count %}\n                    {%- set video_count.value = video_count.value + 1 %}\n                {%- endif %}\n                {%- if add_vision_id %}\n                    {{- 'Video ' ~ video_count.value ~ ': ' }}\n                {%- endif %}\n                {{- '<|vision_start|><|video_pad|><|vision_end|>' }}\n            {%- elif 'text' in item %}\n                {{- item.text }}\n            {%- else %}\n                {{- raise_exception('Unexpected item type in content.') }}\n            {%- endif %}\n        {%- endfor %}\n    {%- elif content is none or content is undefined %}\n        {{- '' }}\n    {%- else %}\n        {{- raise_exception('Unexpected content type.') }}\n    {%- endif %}\n{%- endmacro %}\n{%- if not messages %}\n    {{- raise_exception('No messages provided.') }}\n{%- endif %}\n{%- if tools and tools is iterable and tools is not mapping %}\n    {{- '<|im_start|>system\\n' }}\n    {{- \"# Tools\\n\\nYou have access to the following functions:\\n\\n<tools>\" }}\n    {%- for tool in tools %}\n        {{- \"\\n\" }}\n        {{- tool | tojson }}\n    {%- endfor %}\n    {{- \"\\n</tools>\" }}\n    {{- '\\n\\nIf you choose to call a function ONLY reply in the following format with NO suffix:\\n\\n<tool_call>\\n<function=example_function_name>\\n<parameter=example_parameter_1>\\nvalue_1\\n</parameter>\\n<parameter=example_parameter_2>\\nThis is the value for the second parameter\\nthat can span\\nmultiple lines\\n</parameter>\\n</function>\\n</tool_call>\\n\\n<IMPORTANT>\\nReminder:\\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\\n- Required parameters MUST be specified\\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\\n</IMPORTANT>' }}\n    {%- if messages[0].role == 'system' %}\n        {%- set content = render_content(messages[0].content, false, true)|trim %}\n        {%- if content %}\n            {{- '\\n\\n' + content }}\n        {%- endif %}\n    {%- endif %}\n    {{- '<|im_end|>\\n' }}\n{%- else %}\n    {%- if messages[0].role == 'system' %}\n        {%- set content = render_content(messages[0].content, false, true)|trim %}\n        {{- '<|im_start|>system\\n' + content + '<|im_end|>\\n' }}\n    {%- endif %}\n{%- endif %}\n{%- set ns = namespace(multi_step_tool=true, last_query_index=messages|length - 1) %}\n{%- for message in messages[::-1] %}\n    {%- set index = (messages|length - 1) - loop.index0 %}\n    {%- if ns.multi_step_tool and message.role == \"user\" %}\n        {%- set content = render_content(message.content, false)|trim %}\n        {%- if not(content.startswith('<tool_response>') and content.endswith('</tool_response>')) %}\n            {%- set ns.multi_step_tool = false %}\n            {%- set ns.last_query_index = index %}\n        {%- endif %}\n    {%- endif %}\n{%- endfor %}\n{%- for message in messages %}\n    {%- set content = render_content(message.content, true)|trim %}\n    {%- if message.role == \"system\" %}\n        {%- if not loop.first %}\n            {{- raise_exception('System message must be at the beginning.') }}\n        {%- endif %}\n    {%- elif message.role == \"user\" %}\n        {{- '<|im_start|>' + message.role + '\\n' + content + '<|im_end|>' + '\\n' }}\n    {%- elif message.role == \"assistant\" %}\n        {%- set reasoning_content = '' %}\n        {%- if message.reasoning_content is string %}\n            {%- set reasoning_content = message.reasoning_content %}\n        {%- else %}\n            {%- if '</think>' in content %}\n                {%- set reasoning_content = content.split('</think>')[0].rstrip('\\n').split('<think>')[-1].lstrip('\\n') %}\n                {%- set content = content.split('</think>')[-1].lstrip('\\n') %}\n            {%- endif %}\n        {%- endif %}\n        {%- set reasoning_content = reasoning_content|trim %}\n        {%- if loop.index0 > ns.last_query_index %}\n            {{- '<|im_start|>' + message.role + '\\n<think>\\n' + reasoning_content + '\\n</think>\\n\\n' + content }}\n        {%- else %}\n            {{- '<|im_start|>' + message.role + '\\n' + content }}\n        {%- endif %}\n        {%- if message.tool_calls and message.tool_calls is iterable and message.tool_calls is not mapping %}\n            {%- for tool_call in message.tool_calls %}\n                {%- if tool_call.function is defined %}\n                    {%- set tool_call = tool_call.function %}\n                {%- endif %}\n                {%- if loop.first %}\n                    {%- if content|trim %}\n                        {{- '\\n\\n<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                    {%- else %}\n                        {{- '<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                    {%- endif %}\n                {%- else %}\n                    {{- '\\n<tool_call>\\n<function=' + tool_call.name + '>\\n' }}\n                {%- endif %}\n                {%- if tool_call.arguments is defined %}\n                    {%- for args_name, args_value in tool_call.arguments|items %}\n                        {{- '<parameter=' + args_name + '>\\n' }}\n                        {%- set args_value = args_value | tojson | safe if args_value is mapping or (args_value is sequence and args_value is not string) else args_value | string %}\n                        {{- args_value }}\n                        {{- '\\n</parameter>\\n' }}\n                    {%- endfor %}\n                {%- endif %}\n                {{- '</function>\\n</tool_call>' }}\n            {%- endfor %}\n        {%- endif %}\n        {{- '<|im_end|>\\n' }}\n    {%- elif message.role == \"tool\" %}\n        {%- if loop.previtem and loop.previtem.role != \"tool\" %}\n            {{- '<|im_start|>user' }}\n        {%- endif %}\n        {{- '\\n<tool_response>\\n' }}\n        {{- content }}\n        {{- '\\n</tool_response>' }}\n        {%- if not loop.last and loop.nextitem.role != \"tool\" %}\n            {{- '<|im_end|>\\n' }}\n        {%- elif loop.last %}\n            {{- '<|im_end|>\\n' }}\n        {%- endif %}\n    {%- else %}\n        {{- raise_exception('Unexpected message role.') }}\n    {%- endif %}\n{%- endfor %}\n{%- if add_generation_prompt %}\n    {{- '<|im_start|>assistant\\n' }}\n    {%- if enable_thinking is defined and enable_thinking is true %}\n        {{- '<think>\\n' }}\n    {%- else %}\n        {{- '<think>\\n\\n</think>\\n\\n' }}\n    {%- endif %}\n{%- endif %}",
+      "tokenizer.ggml.add_bos_token": "false",
+      "tokenizer.ggml.eos_token_id": "248046",
+      "tokenizer.ggml.model": "gpt2",
+      "tokenizer.ggml.padding_token_id": "248044",
+      "tokenizer.ggml.pre": "qwen35",
+      "tokenizer.ggml.token_type": "[array len=64]"
+    }
+  },
+  "workload_summary": {
+    "total_requests": 6,
+    "total_prompt_tokens": 358,
+    "total_output_tokens": 200,
+    "min_prompt_tokens": 34,
+    "max_prompt_tokens": 110,
+    "mean_prompt_tokens": 59.666666666666664,
+    "mean_output_tokens": 33.333333333333336,
+    "prefix_reuse_ratio": 0.25139664804469275,
+    "arrival_rate_rps": 30.0
+  },
+  "sla_targets": {
+    "max_p95_latency_ms": 3500.0,
+    "max_p99_latency_ms": 5000.0,
+    "max_ttft_ms": 2000.0,
+    "max_ram_mb": 8192.0,
+    "max_vram_mb": 4096.0
+  },
+  "results": [
+    {
+      "policy": {
+        "name": "baseline_fifo",
+        "mode": "fifo",
+        "placement": "cpu_only",
+        "batching": "unbatched",
+        "memory": "standard",
+        "max_batch_size": 1,
+        "batch_wait_ms": 0.0,
+        "concurrency_limit": 1,
+        "kv_cache_budget_mb": 1024.0,
+        "gpu_layer_ratio": 0.0,
+        "prefill_chunk_tokens": 0
+      },
+      "backend_mode": "ollama",
+      "throughput_tps": {
+        "mean": 7.377074216723622,
+        "std_dev": 0.0,
+        "ci95_low": 7.377074216723622,
+        "ci95_high": 7.377074216723622,
+        "trials": 1
+      },
+      "e2e_p50_ms": {
+        "mean": 14326.199599999962,
+        "std_dev": 0.0,
+        "ci95_low": 14326.199599999962,
+        "ci95_high": 14326.199599999962,
+        "trials": 1
+      },
+      "e2e_p95_ms": {
+        "mean": 22841.248074999956,
+        "std_dev": 0.0,
+        "ci95_low": 22841.248074999956,
+        "ci95_high": 22841.248074999956,
+        "trials": 1
+      },
+      "e2e_p99_ms": {
+        "mean": 23711.295214999944,
+        "std_dev": 0.0,
+        "ci95_low": 23711.295214999944,
+        "ci95_high": 23711.295214999944,
+        "trials": 1
+      },
+      "ttft_p95_ms": {
+        "mean": 20697.614949999945,
+        "std_dev": 0.0,
+        "ci95_low": 20697.614949999945,
+        "ci95_high": 20697.614949999945,
+        "trials": 1
+      },
+      "itl_mean_ms": {
+        "mean": 66.79876686507936,
+        "std_dev": 0.0,
+        "ci95_low": 66.79876686507936,
+        "ci95_high": 66.79876686507936,
+        "trials": 1
+      },
+      "peak_ram_mb": 81.2890625,
+      "peak_vram_mb": 0.0,
+      "mean_gpu_util_pct": 0.0,
+      "mean_cpu_util_pct": 11.783333333333333,
+      "kv_cache_hit_rate_pct": 0.0,
+      "energy_joules": 3014.023694499989,
+      "sla_compliant": false,
+      "diagnosis": {
+        "primary_bottleneck": "sla_tail_latency_violation",
+        "confidence": 0.97,
+        "summary": "Tail latency violates SLA (p95=22841.2ms vs 3500.0ms target, p99=23711.3ms vs 5000.0ms target; queue wait 72.0%)",
+        "factors": [
+          {
+            "kind": "sla_tail_latency_violation",
+            "severity": 1.0,
+            "share_pct": 71.98070318620712,
+            "evidence": "Tail latency violates SLA (p95=22841.2ms vs 3500.0ms target, p99=23711.3ms vs 5000.0ms target; queue wait 72.0%)"
+          },
+          {
+            "kind": "synchronization_bound",
+            "severity": 1.0,
+            "share_pct": 72.37869372031896,
+            "evidence": "Queueing and synchronization barriers account for 72.4% of stage time (queue=72.0%, sync=0.4%)"
+          },
+          {
+            "kind": "under_batched_latency_underutilized",
+            "severity": 0.85,
+            "share_pct": 13.866843374943535,
+            "evidence": "Mean batch size 1.00 leaves GPU underutilized (0.0% util); micro-batching can amortize weight reads"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 71.98070318620712,
+          "h2d_transfer": 2.866464227127872,
+          "prefill_compute": 10.887998677609643,
+          "decode_compute": 13.866843374943535,
+          "d2h_transfer": 0.0,
+          "sync_overhead": 0.39799053411183666
+        },
+        "arithmetic_intensity": 8.822331802054222,
+        "ridge_point": 32.72727272727273,
+        "cache_reuse_potential_pct": 25.139664804469277,
+        "sla_p95_violation": true,
+        "sla_p99_violation": true
+      },
+      "decisions": []
+    },
+    {
+      "policy": {
+        "name": "aero_adaptive",
+        "mode": "aero_adaptive",
+        "placement": "gpu_only",
+        "batching": "length_bucketed_adaptive",
+        "memory": "prefix_kv_reuse",
+        "max_batch_size": 8,
+        "batch_wait_ms": 10.0,
+        "concurrency_limit": 8,
+        "kv_cache_budget_mb": 2048.0,
+        "gpu_layer_ratio": 1.0,
+        "prefill_chunk_tokens": 256
+      },
+      "backend_mode": "ollama",
+      "throughput_tps": {
+        "mean": 23.04851433873323,
+        "std_dev": 0.0,
+        "ci95_low": 23.04851433873323,
+        "ci95_high": 23.04851433873323,
+        "trials": 1
+      },
+      "e2e_p50_ms": {
+        "mean": 7665.999709090847,
+        "std_dev": 0.0,
+        "ci95_low": 7665.999709090847,
+        "ci95_high": 7665.999709090847,
+        "trials": 1
+      },
+      "e2e_p95_ms": {
+        "mean": 10413.344731818197,
+        "std_dev": 0.0,
+        "ci95_low": 10413.344731818197,
+        "ci95_high": 10413.344731818197,
+        "trials": 1
+      },
+      "e2e_p99_ms": {
+        "mean": 10776.921710000024,
+        "std_dev": 0.0,
+        "ci95_low": 10776.921710000024,
+        "ci95_high": 10776.921710000024,
+        "trials": 1
+      },
+      "ttft_p95_ms": {
+        "mean": 9238.67800681816,
+        "std_dev": 0.0,
+        "ci95_low": 9238.67800681816,
+        "ci95_high": 9238.67800681816,
+        "trials": 1
+      },
+      "itl_mean_ms": {
+        "mean": 35.581097966269844,
+        "std_dev": 0.0,
+        "ci95_low": 35.581097966269844,
+        "ci95_high": 35.581097966269844,
+        "trials": 1
+      },
+      "peak_ram_mb": 82.03515625,
+      "peak_vram_mb": 774.2342224121094,
+      "mean_gpu_util_pct": 55.0,
+      "mean_cpu_util_pct": 25.099999999999998,
+      "kv_cache_hit_rate_pct": 11.556240369799692,
+      "energy_joules": 1518.4902879999963,
+      "sla_compliant": false,
+      "diagnosis": {
+        "primary_bottleneck": "sla_tail_latency_violation",
+        "confidence": 0.97,
+        "summary": "Tail latency violates SLA (p95=10413.3ms vs 3500.0ms target, p99=10776.9ms vs 5000.0ms target; queue wait 32.8%)",
+        "factors": [
+          {
+            "kind": "sla_tail_latency_violation",
+            "severity": 1.0,
+            "share_pct": 32.82294832168218,
+            "evidence": "Tail latency violates SLA (p95=10413.3ms vs 3500.0ms target, p99=10776.9ms vs 5000.0ms target; queue wait 32.8%)"
+          },
+          {
+            "kind": "synchronization_bound",
+            "severity": 0.760292665409221,
+            "share_pct": 49.41902325159937,
+            "evidence": "Queueing and synchronization barriers account for 49.4% of stage time (queue=32.8%, sync=16.6%)"
+          },
+          {
+            "kind": "io_transfer_bound",
+            "severity": 0.4327337575845068,
+            "share_pct": 23.800356667147874,
+            "evidence": "CPU<->GPU data transfers consume 23.8% of total execution time (H2D=23.8%, D2H=0.0%)"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 32.82294832168218,
+          "h2d_transfer": 23.800356667147874,
+          "prefill_compute": 12.494300852584738,
+          "decode_compute": 14.28631922866803,
+          "d2h_transfer": 0.0,
+          "sync_overhead": 16.59607492991719
+        },
+        "arithmetic_intensity": 8.82233180205422,
+        "ridge_point": 32.72727272727273,
+        "cache_reuse_potential_pct": 25.139664804469277,
+        "sla_p95_violation": true,
+        "sla_p99_violation": true
+      },
+      "decisions": [
+        {
+          "epoch": 0,
+          "window_requests": 6,
+          "observed_bottleneck": "balanced",
+          "selected_policy_name": "aero_adaptive",
+          "batch_size": 8,
+          "batch_wait_ms": 10.0,
+          "placement": "GpuOnly",
+          "memory_policy": "PrefixKvReuse",
+          "reason": "Initial characterization: mean_prompt=60, length_cv=0.57, prefix_share=100%, gpu_avail=true"
+        }
+      ]
+    }
+  ],
+  "proposals": []
+}

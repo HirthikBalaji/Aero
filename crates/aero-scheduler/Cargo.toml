@@ -1,0 +1,12 @@
+[package]
+name = "aero-scheduler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aero-core = { path = "../aero-core" }
+aero-profiler = { path = "../aero-profiler" }
+aero-analyzer = { path = "../aero-analyzer" }
+aero-adapters = { path = "../aero-adapters" }
+serde.workspace = true

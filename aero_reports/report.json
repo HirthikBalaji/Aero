@@ -1,0 +1,564 @@
+{
+  "experiment_name": "aero_mixed_rag_evaluation",
+  "generated_at": "2026-12-01T18:03:00.448301Z",
+  "hardware": {
+    "host_os": "windows",
+    "arch": "x86_64",
+    "cpu": {
+      "brand": "Intel(R) Core(TM) Ultra 7 155H",
+      "physical_cores": 16,
+      "logical_threads": 22,
+      "base_freq_mhz": 1400,
+      "estimated_gflops": 608.0,
+      "estimated_mem_bw_gbps": 76.8
+    },
+    "gpu": {
+      "name": "Intel(R) Arc(TM) Graphics",
+      "vendor": "intel_xpu",
+      "available": true,
+      "total_vram_mb": 7933.00390625,
+      "free_vram_mb": 6346.403125000001,
+      "estimated_gflops": 3600.0,
+      "estimated_vram_bw_gbps": 110.0,
+      "h2d_bw_gbps": 38.0,
+      "unified_memory": true
+    },
+    "memory": {
+      "total_ram_mb": 15866.0078125,
+      "available_ram_mb": 2329.578125
+    }
+  },
+  "model": {
+    "name": "aero-tiny-llama-1.5b-q4km",
+    "path": "configs/sample_llama_1.5b.gguf",
+    "format": "gguf",
+    "architecture": "llama",
+    "parameter_count_millions": 1500.0,
+    "hidden_dim": 2048,
+    "num_layers": 24,
+    "num_heads": 16,
+    "num_kv_heads": 8,
+    "context_length": 8192,
+    "bytes_per_param": 0.58,
+    "quantization": "Q4_K_M",
+    "weight_size_mb": 829.6966552734374,
+    "metadata": {
+      "aero.parameter_count_millions": "1500.0000",
+      "general.architecture": "llama",
+      "general.file_type": "15",
+      "general.name": "aero-tiny-llama-1.5b-q4km",
+      "gguf.kv_count": "9",
+      "gguf.tensor_count": "0",
+      "gguf.version": "3",
+      "llama.attention.head_count": "16",
+      "llama.attention.head_count_kv": "8",
+      "llama.block_count": "24",
+      "llama.context_length": "8192",
+      "llama.embedding_length": "2048"
+    }
+  },
+  "workload_summary": {
+    "total_requests": 24,
+    "total_prompt_tokens": 9908,
+    "total_output_tokens": 786,
+    "min_prompt_tokens": 144,
+    "max_prompt_tokens": 1152,
+    "mean_prompt_tokens": 412.8333333333333,
+    "mean_output_tokens": 32.75,
+    "prefix_reuse_ratio": 0.31005248284214776,
+    "arrival_rate_rps": 17.39130434782609
+  },
+  "sla_targets": {
+    "max_p95_latency_ms": 1150.0,
+    "max_p99_latency_ms": 1200.0,
+    "max_ttft_ms": 750.0,
+    "max_ram_mb": 12288.0,
+    "max_vram_mb": 6144.0
+  },
+  "results": [
+    {
+      "policy": {
+        "name": "baseline_fifo",
+        "mode": "fifo",
+        "placement": "cpu_only",
+        "batching": "unbatched",
+        "memory": "standard",
+        "max_batch_size": 1,
+        "batch_wait_ms": 0.0,
+        "concurrency_limit": 1,
+        "kv_cache_budget_mb": 1024.0,
+        "gpu_layer_ratio": 0.0,
+        "prefill_chunk_tokens": 0
+      },
+      "backend_mode": "calibrated_hw_model",
+      "throughput_tps": {
+        "mean": 22.220858302262933,
+        "std_dev": 3.972054645195637e-15,
+        "ci95_low": 22.22085830226293,
+        "ci95_high": 22.220858302262936,
+        "trials": 5
+      },
+      "e2e_p50_ms": {
+        "mean": 18113.04579858606,
+        "std_dev": 0.32519225083014847,
+        "ci95_low": 18112.642083807536,
+        "ci95_high": 18113.449513364583,
+        "trials": 5
+      },
+      "e2e_p95_ms": {
+        "mean": 32907.33565394141,
+        "std_dev": 0.5523993120929455,
+        "ci95_low": 32906.64986956195,
+        "ci95_high": 32908.021438320866,
+        "trials": 5
+      },
+      "e2e_p99_ms": {
+        "mean": 33847.961542912024,
+        "std_dev": 0.6839355232778712,
+        "ci95_low": 33847.1124609379,
+        "ci95_high": 33848.81062488615,
+        "trials": 5
+      },
+      "ttft_p95_ms": {
+        "mean": 32413.4868321414,
+        "std_dev": 0.5523993120949361,
+        "ci95_low": 32412.801047761943,
+        "ci95_high": 32414.172616520857,
+        "trials": 5
+      },
+      "itl_mean_ms": {
+        "mean": 11.377276999999994,
+        "std_dev": 0.0,
+        "ci95_low": 11.377276999999994,
+        "ci95_high": 11.377276999999994,
+        "trials": 5
+      },
+      "peak_ram_mb": 1009.6966552734374,
+      "peak_vram_mb": 0.0,
+      "mean_gpu_util_pct": 0.0,
+      "mean_cpu_util_pct": 63.0,
+      "kv_cache_hit_rate_pct": 0.0,
+      "energy_joules": 14437.21501948324,
+      "sla_compliant": false,
+      "diagnosis": {
+        "primary_bottleneck": "sla_tail_latency_violation",
+        "confidence": 0.97,
+        "summary": "Tail latency violates SLA (p95=32908.3ms vs 1150.0ms target, p99=33848.8ms vs 1200.0ms target; queue wait 91.7%)",
+        "factors": [
+          {
+            "kind": "sla_tail_latency_violation",
+            "severity": 1.0,
+            "share_pct": 91.6697658590221,
+            "evidence": "Tail latency violates SLA (p95=32908.3ms vs 1150.0ms target, p99=33848.8ms vs 1200.0ms target; queue wait 91.7%)"
+          },
+          {
+            "kind": "synchronization_bound",
+            "severity": 1.0,
+            "share_pct": 91.67061366796473,
+            "evidence": "Queueing and synchronization barriers account for 91.7% of stage time (queue=91.7%, sync=0.0%)"
+          },
+          {
+            "kind": "under_batched_latency_underutilized",
+            "severity": 0.85,
+            "share_pct": 2.1059903183383,
+            "evidence": "Mean batch size 1.00 leaves GPU underutilized (0.0% util); micro-batching can amortize weight reads"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 91.6697658590221,
+          "h2d_transfer": 0.0,
+          "prefill_compute": 6.223396013696967,
+          "decode_compute": 2.1059903183383,
+          "d2h_transfer": 0.0,
+          "sync_overhead": 0.0008478089426168364
+        },
+        "arithmetic_intensity": 39.77049201860504,
+        "ridge_point": 7.916666666666667,
+        "cache_reuse_potential_pct": 31.005248284214776,
+        "sla_p95_violation": true,
+        "sla_p99_violation": true
+      },
+      "decisions": []
+    },
+    {
+      "policy": {
+        "name": "static_batch_4",
+        "mode": "static_batch",
+        "placement": "gpu_only",
+        "batching": "static_micro_batch",
+        "memory": "standard",
+        "max_batch_size": 4,
+        "batch_wait_ms": 25.0,
+        "concurrency_limit": 4,
+        "kv_cache_budget_mb": 2048.0,
+        "gpu_layer_ratio": 1.0,
+        "prefill_chunk_tokens": 0
+      },
+      "backend_mode": "calibrated_hw_model",
+      "throughput_tps": {
+        "mean": 280.53376410541927,
+        "std_dev": 0.07629129658896877,
+        "ci95_low": 280.4390511353924,
+        "ci95_high": 280.62847707544614,
+        "trials": 5
+      },
+      "e2e_p50_ms": {
+        "mean": 1063.5900664339667,
+        "std_dev": 0.37649701194021806,
+        "ci95_low": 1063.122658593211,
+        "ci95_high": 1064.0574742747224,
+        "trials": 5
+      },
+      "e2e_p95_ms": {
+        "mean": 1733.38379209984,
+        "std_dev": 0.6447034201864713,
+        "ci95_low": 1732.5834154062663,
+        "ci95_high": 1734.1841687934138,
+        "trials": 5
+      },
+      "e2e_p99_ms": {
+        "mean": 1860.8179823811545,
+        "std_dev": 0.5794172072003088,
+        "ci95_low": 1860.0986562321407,
+        "ci95_high": 1861.5373085301683,
+        "trials": 5
+      },
+      "ttft_p95_ms": {
+        "mean": 1355.143921378653,
+        "std_dev": 0.712034058174048,
+        "ci95_low": 1354.2599560585552,
+        "ci95_high": 1356.0278866987508,
+        "trials": 5
+      },
+      "itl_mean_ms": {
+        "mean": 8.08817987023923,
+        "std_dev": 0.0,
+        "ci95_low": 8.08817987023923,
+        "ci95_high": 8.08817987023923,
+        "trials": 5
+      },
+      "peak_ram_mb": 470.39382934570307,
+      "peak_vram_mb": 943.6966552734374,
+      "mean_gpu_util_pct": 58.82051282051284,
+      "mean_cpu_util_pct": 27.375,
+      "kv_cache_hit_rate_pct": 0.0,
+      "energy_joules": 487.0215372583764,
+      "sla_compliant": false,
+      "diagnosis": {
+        "primary_bottleneck": "sla_tail_latency_violation",
+        "confidence": 0.97,
+        "summary": "Tail latency violates SLA (p95=1732.9ms vs 1150.0ms target, p99=1861.0ms vs 1200.0ms target; queue wait 56.7%)",
+        "factors": [
+          {
+            "kind": "sla_tail_latency_violation",
+            "severity": 1.0,
+            "share_pct": 56.688213033305445,
+            "evidence": "Tail latency violates SLA (p95=1732.9ms vs 1150.0ms target, p99=1861.0ms vs 1200.0ms target; queue wait 56.7%)"
+          },
+          {
+            "kind": "synchronization_bound",
+            "severity": 0.8738863389196752,
+            "share_pct": 56.802612029778885,
+            "evidence": "Queueing and synchronization barriers account for 56.8% of stage time (queue=56.7%, sync=0.1%)"
+          },
+          {
+            "kind": "compute_bound_gpu",
+            "severity": 0.40853874400011464,
+            "share_pct": 43.00407831580154,
+            "evidence": "GPU kernels dominate execution (43.0% of time; AI=149.64 >= 32.73 ridge, GPU util=58.8%)"
+          },
+          {
+            "kind": "cache_miss_redundant_prefill",
+            "severity": 0.3663272463853258,
+            "share_pct": 17.802299010184086,
+            "evidence": "31.0% of prompt tokens share reusable prefixes but KV cache hit rate is only 0.0% while prefill takes 17.8% of time"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 56.688213033305445,
+          "h2d_transfer": 0.035295165001600785,
+          "prefill_compute": 17.802299010184086,
+          "decode_compute": 25.201779305617457,
+          "d2h_transfer": 0.15801448941796267,
+          "sync_overhead": 0.11439899647343725
+        },
+        "arithmetic_intensity": 149.64311522896494,
+        "ridge_point": 32.72727272727273,
+        "cache_reuse_potential_pct": 31.005248284214776,
+        "sla_p95_violation": true,
+        "sla_p99_violation": true
+      },
+      "decisions": []
+    },
+    {
+      "policy": {
+        "name": "throughput_greedy",
+        "mode": "throughput_greedy",
+        "placement": "gpu_only",
+        "batching": "static_micro_batch",
+        "memory": "standard",
+        "max_batch_size": 16,
+        "batch_wait_ms": 90.0,
+        "concurrency_limit": 8,
+        "kv_cache_budget_mb": 2048.0,
+        "gpu_layer_ratio": 1.0,
+        "prefill_chunk_tokens": 0
+      },
+      "backend_mode": "calibrated_hw_model",
+      "throughput_tps": {
+        "mean": 385.54570040559645,
+        "std_dev": 0.012686873569766088,
+        "ci95_low": 385.5299500968473,
+        "ci95_high": 385.5614507143456,
+        "trials": 5
+      },
+      "e2e_p50_ms": {
+        "mean": 532.2622138732403,
+        "std_dev": 0.3982775414205372,
+        "ci95_low": 531.7677662687361,
+        "ci95_high": 532.7566614777445,
+        "trials": 5
+      },
+      "e2e_p95_ms": {
+        "mean": 1186.5867192212877,
+        "std_dev": 0.6709820581813724,
+        "ci95_low": 1185.753718519943,
+        "ci95_high": 1187.4197199226323,
+        "trials": 5
+      },
+      "e2e_p99_ms": {
+        "mean": 1239.2521453266859,
+        "std_dev": 0.608334242008449,
+        "ci95_low": 1238.496919692757,
+        "ci95_high": 1240.0073709606147,
+        "trials": 5
+      },
+      "ttft_p95_ms": {
+        "mean": 799.8385693217508,
+        "std_dev": 0.5910837504110894,
+        "ci95_low": 799.1047595683568,
+        "ci95_high": 800.5723790751448,
+        "trials": 5
+      },
+      "itl_mean_ms": {
+        "mean": 8.179691957511958,
+        "std_dev": 0.0,
+        "ci95_low": 8.179691957511958,
+        "ci95_high": 8.179691957511958,
+        "trials": 5
+      },
+      "peak_ram_mb": 470.39382934570307,
+      "peak_vram_mb": 943.6966552734374,
+      "mean_gpu_util_pct": 66.20363636363635,
+      "mean_cpu_util_pct": 34.041666666666664,
+      "kv_cache_hit_rate_pct": 0.0,
+      "energy_joules": 251.86043988928483,
+      "sla_compliant": false,
+      "diagnosis": {
+        "primary_bottleneck": "compute_bound_gpu",
+        "confidence": 0.8540558251599253,
+        "summary": "GPU kernels dominate execution (70.4% of time; AI=252.39 >= 32.73 ridge, GPU util=66.2%)",
+        "factors": [
+          {
+            "kind": "compute_bound_gpu",
+            "severity": 0.6687309290283581,
+            "share_pct": 70.39272937140612,
+            "evidence": "GPU kernels dominate execution (70.4% of time; AI=252.39 >= 32.73 ridge, GPU util=66.2%)"
+          },
+          {
+            "kind": "sla_tail_latency_violation",
+            "severity": 0.6000000000000001,
+            "share_pct": 29.03214152830373,
+            "evidence": "Tail latency violates SLA (p95=1187.3ms vs 1150.0ms target, p99=1238.9ms vs 1200.0ms target; queue wait 29.0%)"
+          },
+          {
+            "kind": "synchronization_bound",
+            "severity": 0.45066009650392885,
+            "share_pct": 29.292906272755374,
+            "evidence": "Queueing and synchronization barriers account for 29.3% of stage time (queue=29.0%, sync=0.3%)"
+          },
+          {
+            "kind": "cache_miss_redundant_prefill",
+            "severity": 0.38862361846999344,
+            "share_pct": 28.950485052517905,
+            "evidence": "31.0% of prompt tokens share reusable prefixes but KV cache hit rate is only 0.0% while prefill takes 29.0% of time"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 29.03214152830373,
+          "h2d_transfer": 0.05739776341361603,
+          "prefill_compute": 28.950485052517905,
+          "decode_compute": 41.442244318888214,
+          "d2h_transfer": 0.25696659242488895,
+          "sync_overhead": 0.2607647444516461
+        },
+        "arithmetic_intensity": 252.39223942606648,
+        "ridge_point": 32.72727272727273,
+        "cache_reuse_potential_pct": 31.005248284214776,
+        "sla_p95_violation": true,
+        "sla_p99_violation": true
+      },
+      "decisions": []
+    },
+    {
+      "policy": {
+        "name": "aero_adaptive",
+        "mode": "aero_adaptive",
+        "placement": "gpu_only",
+        "batching": "length_bucketed_adaptive",
+        "memory": "prefix_kv_reuse",
+        "max_batch_size": 12,
+        "batch_wait_ms": 4.0,
+        "concurrency_limit": 8,
+        "kv_cache_budget_mb": 3072.0,
+        "gpu_layer_ratio": 1.0,
+        "prefill_chunk_tokens": 256
+      },
+      "backend_mode": "calibrated_hw_model",
+      "throughput_tps": {
+        "mean": 446.52246863686287,
+        "std_dev": 4.9227844771419234e-14,
+        "ci95_low": 446.5224686368628,
+        "ci95_high": 446.5224686368629,
+        "trials": 5
+      },
+      "e2e_p50_ms": {
+        "mean": 540.5772513476436,
+        "std_dev": 0.6238990302925159,
+        "ci95_low": 539.8027025747442,
+        "ci95_high": 541.351800120543,
+        "trials": 5
+      },
+      "e2e_p95_ms": {
+        "mean": 1108.6236472652427,
+        "std_dev": 0.6400449202986334,
+        "ci95_low": 1107.8290539359577,
+        "ci95_high": 1109.4182405945276,
+        "trials": 5
+      },
+      "e2e_p99_ms": {
+        "mean": 1157.1647002191282,
+        "std_dev": 0.6230061797446504,
+        "ci95_low": 1156.3912598888817,
+        "ci95_high": 1157.9381405493748,
+        "trials": 5
+      },
+      "ttft_p95_ms": {
+        "mean": 703.9917884473349,
+        "std_dev": 0.6544883497817777,
+        "ci95_low": 703.1792641067173,
+        "ci95_high": 704.8043127879525,
+        "trials": 5
+      },
+      "itl_mean_ms": {
+        "mean": 8.10819813933014,
+        "std_dev": 0.0,
+        "ci95_low": 8.10819813933014,
+        "ci95_high": 8.10819813933014,
+        "trials": 5
+      },
+      "peak_ram_mb": 506.39382934570307,
+      "peak_vram_mb": 979.6966552734374,
+      "mean_gpu_util_pct": 59.102317290552605,
+      "mean_cpu_util_pct": 28.833333333333332,
+      "kv_cache_hit_rate_pct": 27.129592248687928,
+      "energy_joules": 310.01009867572265,
+      "sla_compliant": true,
+      "diagnosis": {
+        "primary_bottleneck": "synchronization_bound",
+        "confidence": 0.8328458277873211,
+        "summary": "Queueing and synchronization barriers account for 39.5% of stage time (queue=39.3%, sync=0.2%)",
+        "factors": [
+          {
+            "kind": "synchronization_bound",
+            "severity": 0.6081309365352032,
+            "share_pct": 39.52851087478821,
+            "evidence": "Queueing and synchronization barriers account for 39.5% of stage time (queue=39.3%, sync=0.2%)"
+          },
+          {
+            "kind": "compute_bound_gpu",
+            "severity": 0.5713683224782836,
+            "share_pct": 60.144033945082484,
+            "evidence": "GPU kernels dominate execution (60.1% of time; AI=96.02 >= 32.73 ridge, GPU util=59.1%)"
+          }
+        ],
+        "stage_shares_pct": {
+          "queue_wait": 39.317698557352685,
+          "h2d_transfer": 0.059787932723770316,
+          "prefill_compute": 17.41892166438011,
+          "decode_compute": 42.725112280702376,
+          "d2h_transfer": 0.2676672474055182,
+          "sync_overhead": 0.2108123174355289
+        },
+        "arithmetic_intensity": 96.01661141934368,
+        "ridge_point": 32.72727272727273,
+        "cache_reuse_potential_pct": 31.005248284214776,
+        "sla_p95_violation": false,
+        "sla_p99_violation": false
+      },
+      "decisions": [
+        {
+          "epoch": 0,
+          "window_requests": 24,
+          "observed_bottleneck": "balanced",
+          "selected_policy_name": "aero_adaptive",
+          "batch_size": 6,
+          "batch_wait_ms": 10.0,
+          "placement": "GpuOnly",
+          "memory_policy": "PrefixKvReuse",
+          "reason": "Initial characterization: mean_prompt=413, length_cv=0.84, prefix_share=100%, gpu_avail=true"
+        },
+        {
+          "epoch": 1,
+          "window_requests": 9,
+          "observed_bottleneck": "compute_bound_gpu",
+          "selected_policy_name": "aero_adaptive",
+          "batch_size": 10,
+          "batch_wait_ms": 4.0,
+          "placement": "GpuOnly",
+          "memory_policy": "PrefixKvReuse",
+          "reason": "Queue-saturated (34.2% wait): scaled batch_size=10 & concurrency=8 with tight wait=4.0ms to drain backlog"
+        },
+        {
+          "epoch": 2,
+          "window_requests": 9,
+          "observed_bottleneck": "synchronization_bound",
+          "selected_policy_name": "aero_adaptive",
+          "batch_size": 12,
+          "batch_wait_ms": 4.0,
+          "placement": "GpuOnly",
+          "memory_policy": "PrefixKvReuse",
+          "reason": "Queue-saturated (45.7% wait): scaled batch_size=12 & concurrency=8 with tight wait=4.0ms to drain backlog"
+        }
+      ]
+    }
+  ],
+  "proposals": [
+    {
+      "id": "opt-aero_adaptive",
+      "title": "Adopt `aero_adaptive` Execution Policy",
+      "rationale": "Addresses baseline bottleneck (SlaTailLatencyViolation): throughput +1909.5%, p95 -96.6%, p99 -96.6%, KV hit rate 27.1% while meeting SLA targets.",
+      "baseline_policy": "baseline_fifo",
+      "recommended_policy": {
+        "name": "aero_adaptive",
+        "mode": "aero_adaptive",
+        "placement": "gpu_only",
+        "batching": "length_bucketed_adaptive",
+        "memory": "prefix_kv_reuse",
+        "max_batch_size": 12,
+        "batch_wait_ms": 4.0,
+        "concurrency_limit": 8,
+        "kv_cache_budget_mb": 3072.0,
+        "gpu_layer_ratio": 1.0,
+        "prefill_chunk_tokens": 256
+      },
+      "throughput_delta_pct": 1909.4744431694153,
+      "p95_latency_delta_pct": -96.63107442388014,
+      "p99_latency_delta_pct": -96.58128688561617,
+      "ttft_delta_pct": -97.828089917962,
+      "vram_delta_pct": 97869.66552734374,
+      "sla_compliant": true,
+      "status": "pending_review"
+    }
+  ]
+}

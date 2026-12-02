@@ -1,0 +1,66 @@
+{
+  "name": "real_rag_llm_prompts",
+  "description": "Real natural-language systems/ML prompts with shared RAG instructions for live GGUF & ONNX model execution",
+  "requests": [
+    {
+      "id": "real-01",
+      "arrival_time_ms": 0.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: Why does batch size 1 autoregressive LLM decoding saturate memory bandwidth rather than FLOPs?",
+      "prompt_tokens": 38,
+      "max_new_tokens": 32,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    },
+    {
+      "id": "real-02",
+      "arrival_time_ms": 40.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: What is the main downside of maximizing batch size without p99 latency bounds?",
+      "prompt_tokens": 36,
+      "max_new_tokens": 32,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    },
+    {
+      "id": "real-03",
+      "arrival_time_ms": 80.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: Continuous batching interleaves prefill and decode steps across active sequences, while paged KV-cache allocation avoids contiguous fragmentation and enables prefix sharing across requests sharing system prompts or retrieved documents. Host-to-device memory transfers can dominate latency for small models or large input embeddings when pinned memory or unified memory zero-copy is absent.\nQuestion: How do prefix caching and continuous batching complement each other under mixed request lengths?",
+      "prompt_tokens": 110,
+      "max_new_tokens": 36,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    },
+    {
+      "id": "real-04",
+      "arrival_time_ms": 120.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: When is CPU execution preferable to GPU execution for small AI inference workloads?",
+      "prompt_tokens": 34,
+      "max_new_tokens": 32,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    },
+    {
+      "id": "real-05",
+      "arrival_time_ms": 160.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: Explain the difference between Time To First Token (TTFT) and Inter-Token Latency (ITL).",
+      "prompt_tokens": 35,
+      "max_new_tokens": 32,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    },
+    {
+      "id": "real-06",
+      "arrival_time_ms": 200.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: On heterogeneous hardware combining multi-core CPUs with integrated or discrete GPUs, arithmetic intensity determines whether an operator sits on the memory-bandwidth roof or compute roof. Prefill phases process all prompt tokens in parallel and tend to be compute-bound, whereas single-token decode steps read all model weights per token and tend to be memory-bandwidth-bound.\nQuestion: Why do prefill and decode stages exhibit different hardware bottlenecks?",
+      "prompt_tokens": 105,
+      "max_new_tokens": 36,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 15,
+      "kind": "rag_query"
+    }
+  ]
+}

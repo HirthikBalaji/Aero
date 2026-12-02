@@ -1,0 +1,30 @@
+{
+  "name": "mixed_rag_workload",
+  "description": "Mixed prompt/output lengths with shared system prompts simulating realistic RAG serving",
+  "requests": [
+    {"id": "req-00", "arrival_time_ms": 0.0, "prompt_tokens": 192, "max_new_tokens": 28, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-01", "arrival_time_ms": 60.0, "prompt_tokens": 224, "max_new_tokens": 32, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-02", "arrival_time_ms": 120.0, "prompt_tokens": 1024, "max_new_tokens": 48, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-03", "arrival_time_ms": 180.0, "prompt_tokens": 160, "max_new_tokens": 20, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-04", "arrival_time_ms": 240.0, "prompt_tokens": 384, "max_new_tokens": 36, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-05", "arrival_time_ms": 300.0, "prompt_tokens": 176, "max_new_tokens": 24, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-06", "arrival_time_ms": 360.0, "prompt_tokens": 960, "max_new_tokens": 56, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-07", "arrival_time_ms": 420.0, "prompt_tokens": 144, "max_new_tokens": 22, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-08", "arrival_time_ms": 480.0, "prompt_tokens": 320, "max_new_tokens": 30, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-09", "arrival_time_ms": 540.0, "prompt_tokens": 200, "max_new_tokens": 28, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-10", "arrival_time_ms": 600.0, "prompt_tokens": 1152, "max_new_tokens": 64, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-11", "arrival_time_ms": 660.0, "prompt_tokens": 168, "max_new_tokens": 24, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-12", "arrival_time_ms": 720.0, "prompt_tokens": 256, "max_new_tokens": 28, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-13", "arrival_time_ms": 780.0, "prompt_tokens": 192, "max_new_tokens": 26, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-14", "arrival_time_ms": 840.0, "prompt_tokens": 896, "max_new_tokens": 44, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-15", "arrival_time_ms": 900.0, "prompt_tokens": 160, "max_new_tokens": 20, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-16", "arrival_time_ms": 960.0, "prompt_tokens": 288, "max_new_tokens": 32, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-17", "arrival_time_ms": 1020.0, "prompt_tokens": 184, "max_new_tokens": 24, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-18", "arrival_time_ms": 1080.0, "prompt_tokens": 1024, "max_new_tokens": 52, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-19", "arrival_time_ms": 1140.0, "prompt_tokens": 152, "max_new_tokens": 20, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-20", "arrival_time_ms": 1200.0, "prompt_tokens": 352, "max_new_tokens": 34, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-21", "arrival_time_ms": 1260.0, "prompt_tokens": 176, "max_new_tokens": 24, "prefix_key": "sys_rag_c", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-22", "arrival_time_ms": 1320.0, "prompt_tokens": 960, "max_new_tokens": 48, "prefix_key": "sys_rag_a", "shared_prefix_tokens": 128, "kind": "rag_query"},
+    {"id": "req-23", "arrival_time_ms": 1380.0, "prompt_tokens": 164, "max_new_tokens": 22, "prefix_key": "sys_rag_b", "shared_prefix_tokens": 128, "kind": "rag_query"}
+  ]
+}

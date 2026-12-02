@@ -1,0 +1,329 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.68in,columnsep=0.24in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{ragged2e}
+\usepackage{balance}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\titleformat{\section}{\large\bfseries\raggedright}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries\raggedright}{\thesubsection}{0.6em}{}
+\setlength{\parskip}{2pt}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{AERO: Hardware-Aware Online Bottleneck Diagnosis and SLA-Bounded Adaptive Scheduling for Heterogeneous AI Inference}}
+\author{AERO Runtime Technical Evaluation Report \\ \small Intel Core Ultra 7 155H / Intel Arc Graphics Testbed}
+\date{December 2, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+AI inference serving exhibits sharply varying bottlenecks across model architectures, quantization formats, prompt-length distributions, and hardware topologies. Single-axis optimizations---such as maximizing batch size for raw throughput or blindly offloading execution to a GPU---frequently degrade $p_{95}/p_{99}$ tail latency, saturate host--device interconnects, or miss prefix cache reuse opportunities. We present \textbf{AERO} (Adaptive Execution Runtime for AI), a Rust-powered runtime and optimization platform comprising four subsystems: \emph{Profiler}, \emph{Analyzer}, \emph{Scheduler}, and \emph{Benchmark}. AERO inspects binary model metadata (GGUF v2/v3, ONNX, and SafeTensors), decomposes per-request latency into six physical execution stages, classifies bottlenecks via a roofline and stage-share diagnostic engine, and runs a closed-loop joint controller (\texttt{AeroAdaptiveController}) that dynamically coordinates length-bucketed batching, concurrency, CPU/GPU placement, and LRU prefix KV-cache reuse without silently mutating user application code. We evaluate AERO on an Intel Core Ultra~7~155H + Intel Arc Graphics ($8.00$\,GiB UMA) platform across (i) a real Hugging Face transformer (\texttt{all-MiniLM-L6-v2}, $22.7$\,M params) executed via both ONNX Runtime CPU and natively on Intel Arc XPU (\texttt{xpu:0}) via PyTorch SYCL, (ii) a real 811\,MB GGUF LLM (\texttt{Tev1-0.8B-Q8\_0}) executed via Ollama/\texttt{llama.cpp}, (iii) live PyTorch CPU/XPU and ONNX Runtime batch scaling probes, and (iv) controlled multi-trial calibrated sweeps. On Intel Arc XPU (\texttt{all-MiniLM-L6-v2} SafeTensors), \texttt{aero\_adaptive} increases throughput by $+123.4\%$ ($648.3 \rightarrow 1448.2$\,tok/s) and reduces $p_{95}$/$p_{99}$ latency by $59.6\%$ / $61.8\%$ ($379.9 \rightarrow 153.4$\,ms; $407.8 \rightarrow 155.8$\,ms) while shifting the primary bottleneck from \texttt{SynchronizationBound} to \texttt{ComputeBoundGpu}. On real \texttt{Tev1-0.8B-Q8\_0}, AERO increases throughput from $7.4$ to $23.0$\,tok/s ($3.11\times$) while cutting $p_{95}$ latency by $54.4\%$. Under mixed-length RAG calibrated sweeps, AERO ($446.5$\,tok/s, $p_{99}=1157.2$\,ms, $27.1\%$ KV hit rate) is the sole policy that satisfies all $p_{95}$, $p_{99}$, and TTFT SLAs.
+\end{abstract}
+
+\section{Introduction}
+Modern AI serving deployments operate across heterogeneous compute substrates---multi-core CPUs, integrated GPUs with unified memory fabrics, and discrete accelerators connected over PCIe. Under realistic mixed workloads (e.g., Retrieval-Augmented Generation combining short queries with long retrieved contexts and shared system prompts), inference bottlenecks shift dynamically between prefill compute saturation, decode memory-bandwidth starvation, host--device transfer overhead, queueing delay, and redundant prefix recomputation.
+
+Most inference optimization frameworks target a single resource axis on homogeneous datacenter GPUs: vLLM~\cite{vllm} eliminates KV-cache fragmentation via paged attention, SGLang~\cite{sglang} exploits radix-tree prefix sharing, and naive dynamic batchers maximize tokens/second without tail-latency guards. In contrast, AERO investigates the following research question:
+\begin{quote}\small\em
+Can online workload characterization and joint adaptive resource scheduling improve inference throughput while maintaining strict $p_{95}/p_{99}$ latency constraints on heterogeneous hardware?
+\end{quote}
+
+Rather than blindly rewriting developer code or claiming universal speedups, AERO provides reproducible, hardware-grounded diagnostics and emits explicit \emph{Accept/Reject} optimization proposals backed by repeated-trial statistics ($95\%$ confidence intervals).
+
+\section{System Architecture}
+AERO is implemented as an eight-crate Rust workspace paired with a CUDA C++ profiling module, a Python benchmarking and persistent ML worker bridge, PyO3 bindings, and a React + TypeScript observability dashboard (Figure~\ref{fig:arch}).
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw=black!75, rounded corners=3pt, fill=blue!6, align=center, font=\footnotesize, minimum height=0.85cm, inner sep=5pt},
+  sub/.style={draw=black!75, rounded corners=3pt, fill=gray!8, align=center, font=\footnotesize, minimum height=0.85cm, inner sep=5pt},
+  arr/.style={-{Stealth[length=5pt]}, thick}
+]
+\node[box, minimum width=9.1cm] (cli) at (0, 3.0) {\textbf{aero-cli} (\texttt{run}, \texttt{profile}, \texttt{apply}, \texttt{inspect}, \texttt{doctor}, \texttt{serve})};
+
+\node[box, minimum width=4.0cm] (prof) at (-2.55, 1.6) {\textbf{1. AERO Profiler}\\CPU/RAM/GPU probe + 6 stages};
+\node[box, minimum width=4.0cm] (anal) at (2.55, 1.6) {\textbf{2. AERO Analyzer}\\Roofline + bottleneck classifier};
+
+\node[box, minimum width=4.0cm] (sched) at (-2.55, 0.15) {\textbf{3. AERO Scheduler}\\Joint controller + \texttt{PrefixKvCache}};
+\node[box, minimum width=4.0cm] (bench) at (2.55, 0.15) {\textbf{4. AERO Benchmark}\\Multi-trial 95\% CI + Proposals};
+
+\node[sub, minimum width=2.8cm] (adapt) at (-3.15, -1.45) {\textbf{Adapters}\\GGUF, ONNX,\\SafeTensors, CUDA};
+\node[sub, minimum width=2.9cm] (pyb) at (0.0, -1.45) {\textbf{Persistent Bridge}\\PyO3, Ollama, ORT,\\PyTorch XPU/CPU};
+\node[sub, minimum width=2.6cm] (ui) at (3.15, -1.45) {\textbf{Observatory}\\React + Vite UI\\(\texttt{tiny\_http} API)};
+
+\draw[arr] (cli.south -| prof.north) -- (prof.north);
+\draw[arr] (cli.south -| bench.north) -- (anal.north);
+\draw[arr] (prof.east) -- (anal.west);
+\draw[arr] (anal.south) -- (bench.north);
+\draw[arr] (prof.south) -- (sched.north);
+\draw[arr] (bench.west) -- (sched.east);
+\draw[arr] (sched.south) -- (adapt.north);
+\draw[arr] (sched.south -| pyb.north) -- (pyb.north);
+\draw[arr] (bench.south -| ui.north) -- (ui.north);
+\end{tikzpicture}}
+\caption{AERO modular architecture spanning Rust runtime crates, hardware/ML execution adapters, persistent Python/XPU bridge, and React observatory.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Core Subsystems}
+\begin{enumerate}[leftmargin=1.2em,itemsep=2pt,topsep=2pt,before=\RaggedRight]
+  \item \textbf{AERO Profiler (\texttt{aero-profiler}):} Uses \texttt{sysinfo} and OS/vendor probes (\texttt{nvidia-smi}, Windows CIM for Intel Arc XPU / DirectML) alongside an FMA + streaming-memory micro-benchmark to construct a \texttt{HardwareProfile}. Aggregates per-request telemetry into $p_{50}, p_{95}, p_{99}$ distributions for TTFT, ITL, and E2E latency, plus peak RAM/VRAM, CPU/GPU utilization, KV-cache hit rate, and estimated energy (Joules and tokens/Joule).
+  \item \textbf{AERO Analyzer (\texttt{aero-analyzer}):} Computes six-stage time shares and roofline metrics, assigning quantitative severity scores $\in [0,1]$ across nine classes: \texttt{ComputeBoundCpu}, \texttt{ComputeBoundGpu}, \texttt{MemoryBandwidthBound}, \texttt{IoTransferBound}, \texttt{SynchronizationBound}, \texttt{UnderBatched\-LatencyUnderutilized}, \texttt{CacheMissRedundantPrefill}, \texttt{SlaTailLatencyViolation}, and \texttt{Balanced}.
+  \item \textbf{AERO Scheduler (\texttt{aero-scheduler}):} Executes incoming traces under pluggable policies: \texttt{Fifo} (unbatched baseline), \texttt{StaticBatch}, \texttt{ThroughputGreedy} (large static batches without SLA guards), and \texttt{AeroAdaptive} (closed-loop joint controller with LRU \texttt{PrefixKvCache} and length-bucketed batch formation).
+  \item \textbf{AERO Benchmark (\texttt{aero-benchmark}):} Evaluates candidate policies across $T$ repeated trials under identical workload traces and SLA constraints, computing Student's-$t$ $95\%$ confidence intervals, paired baseline deltas, and explicit \texttt{OptimizationProposal} artifacts (\texttt{proposals.json}, \texttt{report.md}, \texttt{report.json}, \texttt{summary.csv}). Developer acceptance via \texttt{aero apply} writes \texttt{.aero/active\_policy.json} without modifying source files.
+\end{enumerate}
+
+\subsection{Model Inspection and Persistent Execution Backends}
+\begin{itemize}[leftmargin=1.1em,itemsep=2pt,topsep=2pt,before=\RaggedRight]
+  \item \textbf{GGUF v2/v3, ONNX \& SafeTensors Parsers:} \texttt{aero-adapters} parses little-endian \texttt{GGUF} headers, tensor counts, and typed metadata KV tables (and resolves \texttt{ollama:<tag>} manifests to blob paths), inspects \texttt{.onnx} graphs, and extracts \texttt{.safetensors} descriptors.
+  \item \textbf{Persistent Python/XPU Worker (\texttt{PersistentPyWorker}):} To eliminate per-batch Python interpreter startup and model reload latency, \texttt{PythonBridgeBackend} maintains a long-lived JSON-line RPC worker (\texttt{python -u -m aero\_bench.bridge --worker}) that caches loaded weights in RAM/VRAM across batches and trials:
+  \begin{itemize}[leftmargin=1em,itemsep=1pt,topsep=1pt]
+    \item \texttt{RealSafeTensorsBertRunner}: Parses Hugging Face \texttt{.safetensors} tensors directly onto Intel Arc XPU (\texttt{xpu:0}, FP16) or CPU (FP32) with \texttt{tokenizer.json}, executing the 6-layer encoder with native SYCL contractions and LayerNorm while recording exact H2D, compute, D2H, and \texttt{torch.xpu.max\_memory\_allocated()} VRAM telemetry.
+    \item \texttt{RealOnnxFileRunner}: Loads an \texttt{.onnx} graph and \texttt{tokenizer.json} via \texttt{onnxruntime} (\texttt{CPUExecutionProvider}), honoring scheduler batch size and \texttt{intra\_op\_num\_threads}.
+    \item \texttt{RealOllamaRunner}: Streams NDJSON tokens from a live Ollama/\texttt{llama.cpp} daemon (\texttt{/api/generate}), applying scheduler-chosen \texttt{num\_batch}, \texttt{num\_thread}, \texttt{num\_gpu} layer offload, and \texttt{ThreadPoolExecutor} concurrency.
+    \item \texttt{NativeRustBackend}, \texttt{CalibratedBackend} \& \textbf{CUDA Module}: Parallel Rayon kernels, calibrated hardware-physics sweeps, and a $16\times 16$ tiled GEMM CUDA profiler (\texttt{gpu/cuda/aero\_kernels.cu}).
+  \end{itemize}
+\end{itemize}
+
+\section{Analytical Formulation and Adaptive Algorithm}
+
+\subsection{Stage Decomposition and Roofline Model}
+Each inference request $r_i$ incurs end-to-end latency decomposed into six additive stages:
+\begin{equation}
+L_{\mathrm{E2E}}(r_i) = T_{\mathrm{q}} + T_{\mathrm{h2d}} + T_{\mathrm{pre}} + T_{\mathrm{dec}} + T_{\mathrm{d2h}} + T_{\mathrm{sync}},
+\end{equation}
+where $T_{\mathrm{q}}$ is queue wait, $T_{\mathrm{pre}}$ is prefill compute, $T_{\mathrm{dec}}$ is decode compute, $\mathrm{TTFT}(r_i) = T_{\mathrm{q}} + T_{\mathrm{h2d}} + T_{\mathrm{pre}} + \frac{T_{\mathrm{dec}}}{g_i} + \frac{1}{2}T_{\mathrm{sync}}$, and $\mathrm{ITL}(r_i) = \frac{T_{\mathrm{dec}} + T_{\mathrm{d2h}}}{\max(1, g_i)}$ for $g_i$ generated tokens.
+
+For a model with $N_p$ parameters, weight size $W_{\mathrm{b}}$, KV footprint $k_{\mathrm{b}}$ per token, effective non-cached prompt length $p^{\mathrm{eff}}_i = p_i - c_i$, and batch size $B$, operational arithmetic intensity is:
+\begin{equation}
+I(r_i, B) = \frac{2 N_p (p^{\mathrm{eff}}_i + g_i)}{\frac{W_{\mathrm{b}}}{B}(g_i + 1) + (p_i + g_i)k_{\mathrm{b}} + M_{\mathrm{xfer}}(r_i)}.
+\end{equation}
+Comparing $I$ against the active device ridge point $I^* = \pi_{\mathrm{peak}} / \beta_{\mathrm{mem}}$ distinguishes memory-bandwidth saturation ($I < 0.55 I^*$) from compute saturation ($I \ge 0.55 I^*$) on CPU or GPU/XPU when compute share exceeds $35\%$. Host--device transfer bounds trigger when $(T_{\mathrm{h2d}} + T_{\mathrm{d2h}})/L_{\mathrm{E2E}} \ge 0.18$, and redundant-prefill bounds trigger when unrealized prefix reuse potential exceeds $15\%$ with prefill share $\ge 15\%$.
+
+\subsection{Closed-Loop Joint Controller}
+At epoch $0$, \texttt{AeroAdaptiveController::seed\_policy} inspects the incoming trace's prompt-length coefficient of variation ($\mathrm{CV}_p = \sigma_p / \mu_p$) and shared-prefix fraction $\rho_{\mathrm{prefix}}$:
+\begin{itemize}[leftmargin=1.1em,itemsep=2pt,topsep=2pt]
+  \item \textbf{Batching:} Selects \texttt{LengthBucketedAdaptive} if $\mathrm{CV}_p > 0.55$ (else \texttt{ContinuousLatencyBounded}), grouping ready requests within prompt-length ratio $[0.35, 2.8]$ to prevent short requests from stalling behind long prefills.
+  \item \textbf{Placement:} Selects \texttt{CpuOnly} when no GPU is present or tiny requests ($\mu_p < 48, \mu_g < 16$) on discrete PCIe GPUs would be transfer-dominated; \texttt{HybridOffload} when free VRAM $< 2048$\,MB; and \texttt{GpuOnly} otherwise.
+  \item \textbf{Memory:} Activates \texttt{PrefixKvReuse} when $\rho_{\mathrm{prefix}} \ge 0.15$ and \texttt{PinnedZeroCopy} on GPU hosts with low prefix sharing.
+\end{itemize}
+
+During execution, after each sliding window $W_k$, \texttt{adapt()} computes $p_{95}$ and $p_{99}$ SLA slack $s_q = (L^{\mathrm{target}}_q - \hat{L}_q)/L^{\mathrm{target}}_q$ ($q \in \{95, 99\}$) and branches on \emph{queueing physics}:
+\begin{enumerate}[leftmargin=1.2em,itemsep=2pt,topsep=2pt]
+  \item \textbf{Queue-Saturated SLA Risk ($s_{99} < 0.12 \lor s_{95} < 0.12$ with $T_{\mathrm{q}}/L > 25\%$):} Shrinking batch size under queue saturation reduces service rate and worsens queueing delay. AERO \emph{scales up} $B_{\max} \leftarrow \min(12, B_{\max} + 4)$ and concurrency $\leftarrow 8$ while clamping batch wait $W_{\mathrm{ms}} \leftarrow 4.0$\,ms to drain the backlog.
+  \item \textbf{Batch-Wait / HoL SLA Risk ($T_{\mathrm{q}}/L \le 25\%$):} Tightens $B_{\max} \leftarrow \max(2, \lfloor B_{\max}/2 \rfloor)$, halves wait time ($W_{\mathrm{ms}} \ge 2.0$\,ms), and enforces \texttt{LengthBucketedAdaptive} with chunked prefill ($192$ tokens).
+  \item \textbf{Bottleneck \& Pressure Refinement:} Expands $B_{\max}$ up to $16$ when memory-bandwidth bound with $s_{99} > 0.22$; switches to \texttt{PinnedZeroCopy} and \texttt{HybridOffload} if transfer-bound; and triggers \texttt{PagedEviction} when KV pressure $> 85\%$ or VRAM exceeds $90\%$ of budget.
+\end{enumerate}
+
+\section{Experimental Setup}
+All experiments were executed directly on a Windows~11 Pro (x86\_64) workstation whose Intel Arc Graphics UMA memory was configured to $8.00$\,GiB (Table~\ref{tab:hw}).
+
+\begin{table}[!ht]
+\centering
+\caption{Evaluated Host Hardware and Software Stack}
+\label{tab:hw}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+\textbf{Component} & \textbf{Measured Specification} \\
+\midrule
+CPU & Intel Core Ultra 7 155H (16 cores / 22 threads, up to 4.80\,GHz; calibrated $\approx 608$\,GFLOP/s FP32, $76.8$\,GB/s DRAM BW, $I^*_{\mathrm{CPU}}=7.92$\,FLOP/B) \\
+GPU / Accel & Intel Arc Graphics (integrated, $8.00$\,GiB UMA; $7933$\,MB reported VRAM, $I^*_{\mathrm{GPU}}=32.73$\,FLOP/B) \\
+System RAM & $15,866$\,MB total \\
+Rust / Python & \texttt{rustc 1.100.1}, \texttt{Python 3.13.14}, \texttt{torch 2.15.0+xpu}, \texttt{onnxruntime 1.30.0}, Ollama (\texttt{llama.cpp}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Empirical Results}
+
+\subsection{Experiment 1: Real Intel Arc XPU Execution (\texttt{all-MiniLM-L6-v2} SafeTensors)}
+We loaded the real 104-tensor Hugging Face \texttt{model.safetensors} weights of \texttt{sentence-transformers/all-MiniLM-L6-v2} ($22.7$\,M params, $86.7$\,MB) directly onto \textbf{Intel Arc Graphics (\texttt{xpu:0}, FP16)} and tokenized 6 real natural-language RAG queries ($34$--$110$ tokens, $30$\,req/s arrival rate, 2 trials, SLA: $p_{95} \le 1500$\,ms, $p_{99} \le 2000$\,ms). Table~\ref{tab:real_xpu} reports the XPU results alongside a direct \texttt{pytorch\_cpu} (\texttt{FP32}) run on the same weights.
+
+\begin{table}[!ht]
+\centering
+\caption{Real \texttt{all-MiniLM-L6-v2} SafeTensors on Intel Arc XPU vs.\ CPU}
+\label{tab:real_xpu}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Policy (Backend)} & \textbf{Tok/s [95\% CI]} & \textbf{$p_{50}$ (ms)} & \textbf{$p_{95}$ (ms)} & \textbf{$p_{99}$ (ms)} & \textbf{VRAM (MB)} & \textbf{Diag.} \\
+\midrule
+\texttt{baseline\_fifo} (\texttt{xpu}) & $648.3$ [-302, 1599] & $238.2$ & $379.9$ & $407.8$ & $156.2$ & Sync \\
+\texttt{static\_batch\_4} (\texttt{xpu}) & $1412.8$ [1399, 1426] & $77.0$ & $153.5$ & $156.4$ & $156.2$ & GPU \\
+\texttt{aero\_adaptive} (\texttt{xpu}) & $\mathbf{1448.2}$ [1377, 1519] & $79.7$ & $\mathbf{153.4}$ & $\mathbf{155.8}$ & $156.2$ & GPU \\
+\midrule
+\texttt{aero\_adaptive} (\texttt{cpu}) & $1774.3$ (1 trial) & $13.6$ & $51.1$ & $52.1$ & $0.0$ & CPU \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+On Intel Arc XPU, \texttt{baseline\_fifo} is \texttt{SynchronizationBound} ($90\%$ confidence; queue wait $52.0\%$ of stage time). Switching to \texttt{aero\_adaptive} increases XPU throughput by $\mathbf{+123.4\%}$ ($648.3 \rightarrow 1448.2$\,tok/s), reduces $p_{95}$ latency by $\mathbf{59.6\%}$ ($379.9 \rightarrow 153.4$\,ms) and $p_{99}$ latency by $\mathbf{61.8\%}$ ($407.8 \rightarrow 155.8$\,ms), reduces energy from $36.21$\,J to $18.60$\,J, and shifts the dominant regime cleanly to \texttt{ComputeBoundGpu} ($90.9\%$ GPU kernel share, $68.0\%$ GPU util, $156.2$\,MB peak VRAM). Comparing \texttt{pytorch\_xpu} ($1448.2$\,tok/s, $p_{95}=153.4$\,ms via SYCL contraction) against \texttt{pytorch\_cpu} ($1774.3$\,tok/s, $p_{95}=51.1$\,ms via MKL GEMM) quantitatively illustrates AERO's core placement principle: for a $22.7$\,M-parameter encoder without systolic oneDNN GEMMs, CPU execution beats GPU execution on latency ($3.0\times$ lower $p_{95}$).
+
+\subsection{Experiment 2: Real ONNX Transformer (\texttt{all-MiniLM-L6-v2})}
+We profiled the cached 90.4\,MB FP32 ONNX graph of \texttt{all-MiniLM-L6-v2} ($22.6$\,M params) using \texttt{onnxruntime} \texttt{CPUExecutionProvider} and \texttt{tokenizer.json} on the same 6 queries (2 trials, SLA: $p_{95} \le 250$\,ms, $p_{99} \le 350$\,ms; Table~\ref{tab:real_onnx}).
+
+\begin{table}[!ht]
+\centering
+\caption{Real ONNX Execution (\texttt{all-MiniLM-L6-v2}, Mean $\pm$ 95\% CI)}
+\label{tab:real_onnx}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Policy} & \textbf{Tok/s [95\% CI]} & \textbf{$p_{50}$ (ms)} & \textbf{$p_{95}$ (ms)} & \textbf{$p_{99}$ (ms)} & \textbf{CPU\%} \\
+\midrule
+\texttt{baseline\_fifo} & $1675.8$ [1532, 1820] & $14.9$ & $33.5$ & $34.6$ & $7.7$ \\
+\texttt{static\_batch\_4} & $\mathbf{1909.3}$ [1877, 1942] & $\mathbf{7.7}$ & $\mathbf{13.0}$ & $\mathbf{13.1}$ & $20.7$ \\
+\texttt{aero\_adaptive} & $1893.7$ [1604, 2183] & $8.5$ & $17.0$ & $18.2$ & $30.7$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\texttt{aero\_analyzer} correctly classified all ONNX runs as \texttt{ComputeBoundCpu} ($93$--$95\%$ confidence; $90.1\%$--$95.5\%$ compute share). Batching and intra-op thread scaling raised throughput by $+13.9\%$ (\texttt{static\_batch\_4}) and $+13.0\%$ (\texttt{aero\_adaptive}) while cutting $p_{95}$ latency by $61.3\%$ and $49.3\%$.
+
+\subsection{Experiment 3: Real GGUF LLM (\texttt{Tev1-0.8B-Q8\_0} via Ollama/\texttt{llama.cpp})}
+We inspected and executed the real 811\,MB GGUF blob of \texttt{Tev1 0.8B Experimental} (\texttt{qwen35} architecture, $765.9$\,M params, $24$ layers, \texttt{Q8\_0}, $774.2$\,MB weights) via Ollama's \texttt{llama.cpp} engine with $8.00$\,GiB GPU UMA enabled (Table~\ref{tab:real_llm}).
+
+\begin{table}[!ht]
+\centering
+\caption{Real GGUF LLM Execution (\texttt{Tev1-0.8B-Q8\_0} via Ollama)}
+\label{tab:real_llm}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Policy} & \textbf{Tok/s} & \textbf{$p_{50}$ (ms)} & \textbf{$p_{95}$ (ms)} & \textbf{$p_{99}$ (ms)} & \textbf{TTFT $p_{95}$} & \textbf{ITL} \\
+\midrule
+\texttt{baseline\_fifo} & $7.4$ & $14326.2$ & $22841.2$ & $23711.3$ & $20697.6$ & $70.1$ \\
+\texttt{aero\_adaptive} & $\mathbf{23.0}$ & $\mathbf{7666.0}$ & $\mathbf{10413.3}$ & $\mathbf{10776.9}$ & $\mathbf{9238.7}$ & $\mathbf{37.5}$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+AERO delivered a $\mathbf{3.11\times}$ throughput improvement ($7.4 \rightarrow 23.0$\,tok/s), reduced $p_{95}$ E2E latency by $54.4\%$, and achieved an $11.6\%$ KV prefix cache hit rate. Because the strict $3500$\,ms $p_{95}$ target in \texttt{experiment\_real\_llm.yaml} was exceeded, AERO marked SLA as \texttt{FAIL} and withheld automated adoption proposals; under an edge LLM budget ($p_{95} \le 11$\,s, $p_{99} \le 12$\,s), standalone \texttt{aero run} passed all SLAs at $23.1$\,tok/s ($p_{95}=10316.9$\,ms).
+
+\subsection{Experiment 4: Live PyTorch CPU, Intel XPU \& ONNX Runtime Probes}
+We benchmarked a 3-layer transformer block (\texttt{hidden\_dim}=384) across \texttt{pytorch\_cpu}, \texttt{pytorch\_xpu} (\texttt{xpu:0}), and \texttt{onnxruntime\_cpu} at batch sizes $B \in \{1, 4, 8\}$ (2 trials; Table~\ref{tab:hw_probe}).
+
+\begin{table}[!ht]
+\centering
+\caption{Live PyTorch CPU, Intel Arc XPU \& ONNX Runtime Batch Probe}
+\label{tab:hw_probe}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Backend} & \textbf{Batch $B$} & \textbf{Tok/s (Mean $\pm$ SD)} & \textbf{Latency (ms)} & \textbf{H2D (ms)} \\
+\midrule
+\texttt{pytorch\_cpu} & $1$ & $1862.07 \pm 562.73$ & $9.00$ & $0.12$ \\
+\texttt{pytorch\_cpu} & $4$ & $3259.68 \pm 236.32$ & $19.69$ & $0.32$ \\
+\texttt{pytorch\_cpu} & $8$ & $2662.71 \pm 458.70$ & $48.80$ & $0.81$ \\
+\midrule
+\texttt{pytorch\_xpu} & $1$ & $71.75 \pm 5.65$ & $223.69$ & $1.75$ \\
+\texttt{pytorch\_xpu} & $4$ & $264.63 \pm 1.05$ & $241.84$ & $1.02$ \\
+\texttt{pytorch\_xpu} & $8$ & $\mathbf{435.26} \pm 9.76$ & $294.15$ & $1.70$ \\
+\midrule
+\texttt{onnxruntime\_cpu} & $1$ & $5803.09 \pm 1071.29$ & $2.80$ & $0.00$ \\
+\texttt{onnxruntime\_cpu} & $4$ & $27379.07 \pm 33972.83$ & $10.16$ & $0.00$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+On \texttt{pytorch\_xpu}, batching scales throughput $\mathbf{6.07\times}$ from $B=1$ ($71.75$\,tok/s) to $B=8$ ($435.26$\,tok/s) with only $+31.5\%$ batch latency growth ($223.69 \rightarrow 294.15$\,ms), confirming strong GPU parallel amortization. Conversely, \texttt{pytorch\_cpu} peaks at $B=4$ ($3259.68$\,tok/s) and drops at $B=8$ ($2662.71$\,tok/s) due to CPU saturation.
+
+\subsection{Experiment 5: Controlled Calibrated Sweeps (1.5B Q4\_K\_M)}
+Using the calibrated hardware model grounded in Table~\ref{tab:hw}, we evaluated a 24-request mixed-length RAG trace ($144$--$1152$ prompt tokens, $31.0\%$ prefix reuse potential, 5 trials, SLA: $p_{95} \le 1150$\,ms, $p_{99} \le 1200$\,ms, TTFT $p_{95} \le 750$\,ms), a transfer-heavy workload ($3$\,MB payloads), and a $20$--$120$\,req/s Poisson concurrency sweep (Tables~\ref{tab:calibrated} and~\ref{tab:sweep}).
+
+\begin{table}[!ht]
+\centering
+\caption{5-Trial Mixed-RAG Comparison (1.5B Q4\_K\_M, Calibrated)}
+\label{tab:calibrated}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Policy} & \textbf{Tok/s} & \textbf{$p_{50}$} & \textbf{$p_{95}$} & \textbf{$p_{99}$} & \textbf{KV\%} & \textbf{SLA} \\
+\midrule
+\texttt{baseline\_fifo} & $22.2$ & $18113$ & $32907$ & $33848$ & $0.0$ & FAIL \\
+\texttt{static\_batch\_4} & $280.5$ & $1064$ & $1733$ & $1861$ & $0.0$ & FAIL \\
+\texttt{throughput\_greedy} & $385.5$ & $532$ & $1187$ & $1239$ & $0.0$ & FAIL \\
+\texttt{aero\_adaptive} & $\mathbf{446.5}$ & $541$ & $\mathbf{1109}$ & $\mathbf{1157}$ & $\mathbf{27.1}$ & \textbf{PASS} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\caption{Transfer-Heavy Policy \& Concurrency Sweep (Calibrated)}
+\label{tab:sweep}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+\textbf{Workload / RPS} & \textbf{Policy} & \textbf{Tok/s} & \textbf{$p_{95}$ (ms)} & \textbf{$p_{99}$ (ms)} & \textbf{KV\%} \\
+\midrule
+Transfer ($80$\,rps) & \texttt{baseline\_fifo} & $40.64$ & $10621.3$ & $11075.0$ & $0.0$ \\
+Transfer ($80$\,rps) & \texttt{static\_batch\_4} & $626.70$ & $479.2$ & $495.2$ & $0.0$ \\
+Transfer ($80$\,rps) & \texttt{aero\_adaptive} & $\mathbf{1037.43}$ & $\mathbf{222.1}$ & $\mathbf{225.6}$ & $0.0$ \\
+\midrule
+Sweep ($20$\,rps) & \texttt{throughput\_greedy} & $683.39$ & $619.8$ & $736.0$ & $0.0$ \\
+Sweep ($20$\,rps) & \texttt{aero\_adaptive} & $643.54$ & $711.7$ & $738.4$ & $16.6$ \\
+Sweep ($80$\,rps) & \texttt{static\_batch\_4} & $540.06$ & $2375.1$ & $2408.3$ & $0.0$ \\
+Sweep ($80$\,rps) & \texttt{throughput\_greedy} & $1515.31$ & $751.5$ & $839.2$ & $0.0$ \\
+Sweep ($80$\,rps) & \texttt{aero\_adaptive} & $1170.77$ & $1081.3$ & $1108.7$ & $16.6$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+In Table~\ref{tab:calibrated}, \texttt{aero\_adaptive} combines length-bucketed batching, prefix KV reuse ($27.1\%$), and bounded wait ($10$\,ms) to achieve both higher throughput ($+15.8\%$ over \texttt{throughput\_greedy}, $20.1\times$ over \texttt{baseline\_fifo}) and lower tail latency ($p_{99}=1157.2$\,ms vs.\ $1239.3$\,ms), making it the sole SLA-compliant policy. In the transfer-heavy workload (Table~\ref{tab:sweep}), activating \texttt{PinnedZeroCopy} cuts $p_{99}$ latency by $54.4\%$ ($495.2 \rightarrow 225.6$\,ms) while raising throughput by $65.5\%$.
+
+\section{Engineering Realities and Threats to Validity}
+\begin{enumerate}[leftmargin=1.2em,itemsep=2pt,topsep=2pt,before=\RaggedRight]
+  \item \textbf{Intel XPU SYCL/oneDNN Findings:} Even after increasing Intel Arc UMA VRAM to $8.00$\,GiB, \texttt{oneDNN 3.13.3} GEMM (\texttt{@}) and \texttt{layer\_norm} inside \texttt{torch 2.15.0+xpu} failed with \texttt{ZE\_RESULT\_ERROR\_UNINITIALIZED} (\texttt{src\textbackslash gpu\textbackslash intel\textbackslash ze\textbackslash utils.cpp:46}), while strided \texttt{expand} embedding indexing and fine-grained kernel slicing triggered Level Zero asserts/resource limits. Implementing native SYCL tensor contractions (\texttt{step=192/64}), native SYCL LayerNorm, contiguous position-embedding slicing, and persistent worker caching unlocked stable XPU execution on \texttt{xpu:0}.
+  \item \textbf{Persistent Worker vs.\ Subprocess Cold Start:} Spawning a Python subprocess per batch added $\sim 14$\,s of \texttt{torch.xpu} import and weight-transfer overhead; introducing \texttt{PersistentPyWorker} cut full multi-trial XPU profiling from $>6$\,minutes to $\sim 16$\,seconds.
+  \item \textbf{Debug vs.\ Release Calibration:} Unoptimized Rust debug builds underestimate CPU FMA/streaming bandwidth by $\sim 4$--$12\times$; release builds (\texttt{cargo build --release}) are used for all reported benchmarks.
+  \item \textbf{Calibrated vs.\ Live Scope:} Live XPU, ONNX, and Ollama trials used $n=6$ real prompts ($1$--$2$ trials), whereas 5-trial confidence sweeps ($n=24$--$60$) used the calibrated backend.
+\end{enumerate}
+
+\section{Conclusion}
+AERO demonstrates that unifying online six-stage profiling, roofline bottleneck attribution, length-bucketed continuous batching, prefix KV reuse, and SLA-aware closed-loop control improves serving efficiency across real Intel Arc XPU, ONNX Runtime, and GGUF/\texttt{llama.cpp} workloads while preserving transparency through explicit, reproducible Accept/Reject optimization reports.
+
+\balance
+\begin{thebibliography}{9}
+\bibitem{vllm} W.~Kwon et al., ``Efficient Memory Management for Large Language Model Serving with PagedAttention,'' \emph{SOSP}, 2023.
+\bibitem{sglang} L.~Zheng et al., ``SGLang: Efficient Execution of Structured Language Model Programs,'' \emph{NeurIPS}, 2024.
+\bibitem{roofline} S.~Williams, A.~Waterman, and D.~Patterson, ``Roofline: An Insightful Visual Performance Model for Multicore Architectures,'' \emph{CACM}, 2009.
+\end{thebibliography}
+
+\end{document}

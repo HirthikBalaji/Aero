@@ -1,0 +1,16 @@
+name: real_tev1_gguf_ollama_benchmark
+description: Real GGUF LLM execution (Tev1-0.8B-Q8_0.gguf via Ollama/llama.cpp) on real natural-language prompts comparing baseline FIFO vs AERO adaptive scheduling.
+model: ollama:tev1:0.8b
+workload: configs/workload_real_llm.json
+trials: 1
+backend: ollama
+output_dir: aero_reports/real_llm
+sla:
+  max_p95_latency_ms: 3500.0
+  max_p99_latency_ms: 5000.0
+  max_ttft_ms: 2000.0
+  max_ram_mb: 8192.0
+  max_vram_mb: 4096.0
+policies:
+  - baseline_fifo
+  - aero_adaptive

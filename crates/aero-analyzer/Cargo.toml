@@ -1,0 +1,9 @@
+[package]
+name = "aero-analyzer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+aero-core = { path = "../aero-core" }
+aero-profiler = { path = "../aero-profiler" }

@@ -1,0 +1,54 @@
+[
+  {
+    "id": "opt-static_batch_4",
+    "title": "Adopt `static_batch_4` Execution Policy",
+    "rationale": "Addresses baseline bottleneck (ComputeBoundCpu): throughput +13.9%, p95 -61.3%, p99 -62.1%, KV hit rate 0.0% while meeting SLA targets.",
+    "baseline_policy": "baseline_fifo",
+    "recommended_policy": {
+      "name": "static_batch_4",
+      "mode": "static_batch",
+      "placement": "gpu_only",
+      "batching": "static_micro_batch",
+      "memory": "standard",
+      "max_batch_size": 4,
+      "batch_wait_ms": 25.0,
+      "concurrency_limit": 4,
+      "kv_cache_budget_mb": 2048.0,
+      "gpu_layer_ratio": 1.0,
+      "prefill_chunk_tokens": 0
+    },
+    "throughput_delta_pct": 13.935502950057874,
+    "p95_latency_delta_pct": -61.26805099062385,
+    "p99_latency_delta_pct": -62.06769005730584,
+    "ttft_delta_pct": -61.26805099062385,
+    "vram_delta_pct": -100.0,
+    "sla_compliant": true,
+    "status": "pending_review"
+  },
+  {
+    "id": "opt-aero_adaptive",
+    "title": "Adopt `aero_adaptive` Execution Policy",
+    "rationale": "Addresses baseline bottleneck (ComputeBoundCpu): throughput +13.0%, p95 -49.3%, p99 -47.4%, KV hit rate 0.0% while meeting SLA targets.",
+    "baseline_policy": "baseline_fifo",
+    "recommended_policy": {
+      "name": "aero_adaptive",
+      "mode": "aero_adaptive",
+      "placement": "gpu_only",
+      "batching": "length_bucketed_adaptive",
+      "memory": "prefix_kv_reuse",
+      "max_batch_size": 8,
+      "batch_wait_ms": 10.0,
+      "concurrency_limit": 8,
+      "kv_cache_budget_mb": 1024.0,
+      "gpu_layer_ratio": 1.0,
+      "prefill_chunk_tokens": 256
+    },
+    "throughput_delta_pct": 13.001521030220303,
+    "p95_latency_delta_pct": -49.31129665071721,
+    "p99_latency_delta_pct": -47.43105289537028,
+    "ttft_delta_pct": -49.31129665071721,
+    "vram_delta_pct": -100.0,
+    "sla_compliant": true,
+    "status": "pending_review"
+  }
+]
