@@ -4,6 +4,24 @@
 
 extern "C" {
 
+struct AeroCudaDeviceInfo {
+    char name[128];
+    int device_id;
+    int sm_major;
+    int sm_minor;
+    int sm_count;
+    int l2_cache_bytes;
+    int async_engine_count;
+    int memory_bus_width_bits;
+    int clock_rate_khz;
+    int memory_clock_khz;
+    int unified_addressing;
+    int concurrent_kernels;
+    size_t free_vram_bytes;
+    size_t total_vram_bytes;
+    int status;
+};
+
 struct AeroCudaTelemetry {
     float h2d_ms;
     float kernel_ms;
@@ -11,8 +29,44 @@ struct AeroCudaTelemetry {
     size_t free_vram_bytes;
     size_t total_vram_bytes;
     int device_id;
+    int sm_major;
+    int sm_minor;
+    int sm_count;
     int status;
 };
+
+AeroCudaDeviceInfo aero_cuda_query_device(int device_id) {
+    AeroCudaDeviceInfo info = {0};
+    int count = 0;
+    if (cudaGetDeviceCount(&count) != cudaSuccess || count <= 0) {
+        info.status = -1;
+        return info;
+    }
+    if (device_id < 0 || device_id >= count) {
+        device_id = 0;
+    }
+    cudaSetDevice(device_id);
+    cudaDeviceProp prop;
+    if (cudaGetDeviceProperties(&prop, device_id) != cudaSuccess) {
+        info.status = -2;
+        return info;
+    }
+    snprintf(info.name, sizeof(info.name), "%s", prop.name);
+    info.device_id = device_id;
+    info.sm_major = prop.major;
+    info.sm_minor = prop.minor;
+    info.sm_count = prop.multiProcessorCount;
+    info.l2_cache_bytes = prop.l2CacheSize;
+    info.async_engine_count = prop.asyncEngineCount;
+    info.memory_bus_width_bits = prop.memoryBusWidth;
+    info.clock_rate_khz = prop.clockRate;
+    info.memory_clock_khz = prop.memoryClockRate;
+    info.unified_addressing = prop.unifiedAddressing;
+    info.concurrent_kernels = prop.concurrentKernels;
+    cudaMemGetInfo(&info.free_vram_bytes, &info.total_vram_bytes);
+    info.status = 0;
+    return info;
+}
 
 // Tiled FP32 GEMM micro-kernel for adaptive batch-size / arithmetic-intensity profiling.
 __global__ void aero_tiled_gemm_kernel(
@@ -57,6 +111,12 @@ AeroCudaTelemetry aero_cuda_profile_batch(int batch_tokens, int hidden_dim, int 
     }
     cudaSetDevice(0);
     out.device_id = 0;
+    cudaDeviceProp prop;
+    if (cudaGetDeviceProperties(&prop, 0) == cudaSuccess) {
+        out.sm_major = prop.major;
+        out.sm_minor = prop.minor;
+        out.sm_count = prop.multiProcessorCount;
+    }
 
     int M = batch_tokens > 0 ? batch_tokens : 1;
     int K = hidden_dim > 0 ? hidden_dim : 1024;
@@ -82,24 +142,36 @@ AeroCudaTelemetry aero_cuda_profile_batch(int batch_tokens, int hidden_dim, int 
     cudaMalloc(&d_b, bytes_b);
     cudaMalloc(&d_c, bytes_c);
 
+    cudaStream_t stream;
+    cudaStreamCreate(&stream);
+
     cudaEvent_t e0, e1, e2, e3;
     cudaEventCreate(&e0);
     cudaEventCreate(&e1);
     cudaEventCreate(&e2);
     cudaEventCreate(&e3);
 
-    cudaEventRecord(e0);
-    cudaMemcpy(d_a, h_a, bytes_a, cudaMemcpyHostToDevice);
-    cudaMemcpy(d_b, h_b, bytes_b, cudaMemcpyHostToDevice);
-    cudaEventRecord(e1);
+    cudaEventRecord(e0, stream);
+    if (use_pinned) {
+        cudaMemcpyAsync(d_a, h_a, bytes_a, cudaMemcpyHostToDevice, stream);
+        cudaMemcpyAsync(d_b, h_b, bytes_b, cudaMemcpyHostToDevice, stream);
+    } else {
+        cudaMemcpy(d_a, h_a, bytes_a, cudaMemcpyHostToDevice);
+        cudaMemcpy(d_b, h_b, bytes_b, cudaMemcpyHostToDevice);
+    }
+    cudaEventRecord(e1, stream);
 
     dim3 block(16, 16);
     dim3 grid((N + 15) / 16, (M + 15) / 16);
-    aero_tiled_gemm_kernel<<<grid, block>>>(d_a, d_b, d_c, M, N, K);
-    cudaEventRecord(e2);
+    aero_tiled_gemm_kernel<<<grid, block, 0, stream>>>(d_a, d_b, d_c, M, N, K);
+    cudaEventRecord(e2, stream);
 
-    cudaMemcpy(h_c, d_c, bytes_c, cudaMemcpyDeviceToHost);
-    cudaEventRecord(e3);
+    if (use_pinned) {
+        cudaMemcpyAsync(h_c, d_c, bytes_c, cudaMemcpyDeviceToHost, stream);
+    } else {
+        cudaMemcpy(h_c, d_c, bytes_c, cudaMemcpyDeviceToHost);
+    }
+    cudaEventRecord(e3, stream);
     cudaEventSynchronize(e3);
 
     cudaEventElapsedTime(&out.h2d_ms, e0, e1);
@@ -112,6 +184,7 @@ AeroCudaTelemetry aero_cuda_profile_batch(int batch_tokens, int hidden_dim, int 
     cudaEventDestroy(e1);
     cudaEventDestroy(e2);
     cudaEventDestroy(e3);
+    cudaStreamDestroy(stream);
     cudaFree(d_a);
     cudaFree(d_b);
     cudaFree(d_c);

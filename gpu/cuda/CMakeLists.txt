@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+  set(CMAKE_CUDA_ARCHITECTURES "80;86;89;90")
+endif()
 project(aero_cuda LANGUAGES CXX CUDA)
 
 set(CMAKE_CUDA_STANDARD 17)

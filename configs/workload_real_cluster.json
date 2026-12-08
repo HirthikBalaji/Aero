@@ -1,0 +1,126 @@
+{
+  "name": "real_cluster_mixed_rag_prompts",
+  "description": "18 real natural-language ML systems RAG queries (mixed short queries and long context documents with shared system prefixes) for real GGUF, ONNX, and SafeTensors CUDA execution.",
+  "requests": [
+    {
+      "id": "q-01",
+      "arrival_time_ms": 0.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: Why does batch size 1 autoregressive LLM decoding saturate memory bandwidth rather than FLOPs?",
+      "prompt_tokens": 38,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-02",
+      "arrival_time_ms": 15.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: Modern transformer serving separates prefill (compute-bound matrix multiplications across all prompt tokens in parallel) from autoregressive decode (memory-bandwidth-bound vector-matrix products per generated token). On NVIDIA Hopper H100 SXM GPUs with 80 GB HBM3, batching multiple decode sequences amortizes reading multi-gigabyte model weights from HBM3 across all active requests. Continuous batching, paged KV-cache allocation, and radix prefix caching eliminate contiguous VRAM fragmentation and avoid recomputing shared system prompts. Meanwhile, pinned host memory via cudaMallocHost enables asynchronous DMA transfers over PCIe Gen5 without CPU staging overhead.\nQuestion: How do continuous batching and prefix KV-cache reuse jointly improve H100 utilization under mixed RAG traffic?",
+      "prompt_tokens": 148,
+      "max_new_tokens": 64,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-03",
+      "arrival_time_ms": 30.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: What is the main downside of maximizing batch size without p99 latency bounds?",
+      "prompt_tokens": 36,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-04",
+      "arrival_time_ms": 45.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: When is CPU execution preferable to GPU execution for small AI inference workloads?",
+      "prompt_tokens": 34,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-05",
+      "arrival_time_ms": 60.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: In Retrieval-Augmented Generation pipelines, short interactive user questions frequently arrive alongside long multi-paragraph retrieved documents. When a naive FIFO or unbucketed batcher packs a 1000-token document in the same prefill step as a 32-token query, the short query suffers severe head-of-line blocking and tail latency spikes at p95 and p99. Length-bucketed adaptive batching groups compatible prompt lengths within a bounded wait window, while chunked prefill splits oversized prompts so ongoing decode iterations preserve low inter-token latency.\nQuestion: Why does length-bucketed batching reduce p95 and p99 tail latency?",
+      "prompt_tokens": 132,
+      "max_new_tokens": 64,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-06",
+      "arrival_time_ms": 75.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: Explain the difference between Time To First Token (TTFT) and Inter-Token Latency (ITL).",
+      "prompt_tokens": 35,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-07",
+      "arrival_time_ms": 90.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: How does cudaMallocHost pinned memory speed up host-to-device transfers on NVIDIA GPUs?",
+      "prompt_tokens": 37,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-08",
+      "arrival_time_ms": 105.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: Quantization formats such as GGUF Q4_K_M compress transformer weights from 16-bit floating point down to roughly 4.5 bits per parameter, cutting both VRAM capacity requirements and HBM memory bandwidth traffic during autoregressive token decoding by over 3x. On NVIDIA Tensor Core GPUs, dequantization fused with GEMV/GEMM kernels enables serving 7B-class models with high token throughput while keeping tail latencies low under concurrent load.\nQuestion: Why does 4-bit weight quantization accelerate decode-stage throughput?",
+      "prompt_tokens": 115,
+      "max_new_tokens": 56,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-09",
+      "arrival_time_ms": 120.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: What is the roofline ridge point of a GPU and how does it classify bottlenecks?",
+      "prompt_tokens": 36,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-10",
+      "arrival_time_ms": 135.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: Why does ONNX Runtime with CUDAExecutionProvider outperform CPUExecutionProvider for large encoder batches?",
+      "prompt_tokens": 36,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-11",
+      "arrival_time_ms": 150.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nContext: Distributed and multi-tenant AI inference clusters must balance raw token throughput against strict p95 and p99 Service Level Agreements. Closed-loop adaptive schedulers monitor sliding windows of queue wait, transfer time, prefill, decode, and synchronization overhead to adjust batch sizes, concurrency limits, and placement policies dynamically.\nQuestion: What signals should an online adaptive runtime track to avoid SLA violations?",
+      "prompt_tokens": 98,
+      "max_new_tokens": 56,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    },
+    {
+      "id": "q-12",
+      "arrival_time_ms": 165.0,
+      "prompt": "System: You are a concise ML systems assistant. Answer in two sentences.\nQuestion: What causes synchronization overhead in hybrid CPU-GPU model offloading?",
+      "prompt_tokens": 33,
+      "max_new_tokens": 48,
+      "prefix_key": "mlsys_rag_sys",
+      "shared_prefix_tokens": 16,
+      "kind": "rag_query"
+    }
+  ]
+}

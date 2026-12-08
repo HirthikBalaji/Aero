@@ -187,6 +187,7 @@ pub fn make_backend(mode: BackendMode) -> Box<dyn InferenceBackend> {
         BackendMode::Calibrated => Box::new(CalibratedBackend),
         BackendMode::NativeRust => Box::new(NativeRustBackend),
         BackendMode::PyTorchXpu
+        | BackendMode::PyTorchCuda
         | BackendMode::PyTorchCpu
         | BackendMode::OnnxRuntime
         | BackendMode::Ollama => Box::new(PythonBridgeBackend { mode }),

@@ -1,0 +1,39 @@
+{
+  "job_id": "aijob-e00h41f4sxqeya8dx5",
+  "job_name": "aero-cuda-h100-bin-v1",
+  "platform": "gpu-h100-sxm",
+  "preset": "1gpu-16vcpu-200gb",
+  "region": "eu-north1",
+  "state": "COMPLETED",
+  "cuda_device": {
+    "name": "NVIDIA H100 80GB HBM3",
+    "sm_arch": "sm_90",
+    "sm_count": 132,
+    "async_engines": 3,
+    "clock_mhz": 1980,
+    "mem_clock_mhz": 2619,
+    "total_vram_mb": 81079.0,
+    "free_vram_mb": 80552.2,
+    "tensor_cores_fp16": true
+  },
+  "transfer_microbench": [
+    {"batch": 1, "tokens": 256, "pageable_h2d_ms": 0.301, "pinned_h2d_ms": 0.057, "h2d_speedup": 5.32, "pageable_d2h_ms": 0.014, "pinned_d2h_ms": 0.005, "compute_ms": 5.245},
+    {"batch": 4, "tokens": 1024, "pageable_h2d_ms": 0.315, "pinned_h2d_ms": 0.110, "h2d_speedup": 2.85, "pageable_d2h_ms": 0.017, "pinned_d2h_ms": 0.005, "compute_ms": 5.637},
+    {"batch": 8, "tokens": 2048, "pageable_h2d_ms": 0.599, "pinned_h2d_ms": 0.183, "h2d_speedup": 3.27, "pageable_d2h_ms": 0.020, "pinned_d2h_ms": 0.009, "compute_ms": 6.272},
+    {"batch": 16, "tokens": 4096, "pageable_h2d_ms": 1.231, "pinned_h2d_ms": 0.333, "h2d_speedup": 3.69, "pageable_d2h_ms": 0.021, "pinned_d2h_ms": 0.009, "compute_ms": 7.803},
+    {"batch": 32, "tokens": 8192, "pageable_h2d_ms": 1.065, "pinned_h2d_ms": 0.332, "h2d_speedup": 3.21, "pageable_d2h_ms": 0.030, "pinned_d2h_ms": 0.011, "compute_ms": 7.932}
+  ],
+  "sla_calibration": {
+    "unit_req_ms": 9.77,
+    "arrival_spacing_ms": 4.11,
+    "sla_p95_ms": 50.8,
+    "sla_p99_ms": 68.4,
+    "sla_ttft_ms": 33.2
+  },
+  "policy_comparison": [
+    {"policy": "baseline_gpu_fifo", "tps_mean": 3274.0, "tps_ci": [3269.7, 3278.4], "p50_ms": 138.13, "p95_ms": 253.13, "p99_ms": 263.75, "ttft_p95_ms": 244.32, "kv_hit_pct": 0.0, "stage_shares": {"queue": 93.0, "io": 0.1, "prefill": 0.4, "decode": 6.4, "sync": 0.0}, "sla_pass": false},
+    {"policy": "static_batch_4", "tps_mean": 7330.4, "tps_ci": [7233.9, 7426.9], "p50_ms": 15.63, "p95_ms": 24.12, "p99_ms": 24.61, "ttft_p95_ms": 13.18, "kv_hit_pct": 0.0, "stage_shares": {"queue": 39.1, "io": 0.6, "prefill": 2.1, "decode": 58.1, "sync": 0.1}, "sla_pass": true},
+    {"policy": "throughput_greedy", "tps_mean": 7420.1, "tps_ci": [7413.5, 7426.8], "p50_ms": 32.22, "p95_ms": 54.98, "p99_ms": 59.72, "ttft_p95_ms": 45.77, "kv_hit_pct": 0.0, "stage_shares": {"queue": 70.2, "io": 0.3, "prefill": 0.7, "decode": 28.8, "sync": 0.0}, "sla_pass": false},
+    {"policy": "aero_adaptive", "tps_mean": 7562.5, "tps_ci": [7463.2, 7661.7], "p50_ms": 8.86, "p95_ms": 15.44, "p99_ms": 15.62, "ttft_p95_ms": 4.59, "kv_hit_pct": 35.2, "stage_shares": {"queue": 8.9, "io": 0.4, "prefill": 3.9, "decode": 86.6, "sync": 0.3}, "sla_pass": true}
+  ]
+}

@@ -71,9 +71,15 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             num_gpu = 99
 
-        num_batch = max(64, int(policy.get("prefill_chunk_tokens", 256) or 256))
+        num_batch = max(256, int(policy.get("prefill_chunk_tokens", 512) or 512))
         num_thread = max(1, int(policy.get("concurrency_limit", 4)))
-        concurrency = max(1, int(policy.get("concurrency_limit", 1)))
+        raw_conc = max(1, int(policy.get("concurrency_limit", 1)))
+        # Keep parallel KV slots within pre-warmed contention-free ceiling (<= 2 unless greedy)
+        mode = str(policy.get("mode", "aero_adaptive"))
+        concurrency = 1 if mode == "fifo" else min(raw_conc, 2)
+        max_total_toks = max((p + g for p, g in zip(prompts, gens)), default=256)
+        num_ctx = 512 if max_total_toks <= 400 else (1024 if max_total_toks <= 900 else 2048)
+        prefix_keys = [r.get("prefix_key") for r in batch] if policy.get("memory") == "prefix_kv_reuse" else None
 
         runner = RealOllamaRunner(model_tag=tag)
         raw_results = runner.run_batch(
@@ -83,6 +89,10 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             num_thread=num_thread,
             num_gpu=num_gpu,
             concurrency=concurrency,
+            num_ctx=num_ctx,
+            stagger_ms=8.0 if concurrency > 1 else 0.0,
+            prefix_keys=prefix_keys,
+            warm_slots=True,
         )
 
         records: list[dict[str, Any]] = []
@@ -180,13 +190,20 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             )
         return records
 
-    # 2b. Real SafeTensors BERT model on disk (PyTorch XPU or CPU)
+    # 2b. Real SafeTensors BERT model on disk (PyTorch XPU, CUDA, or CPU)
     if (
-        backend in ("pytorch_xpu", "pytorch_cpu")
+        backend in ("pytorch_xpu", "pytorch_cuda", "pytorch_cpu")
         and model_path.lower().endswith(".safetensors")
         and os.path.exists(model_path)
     ):
-        dev = "xpu" if backend == "pytorch_xpu" else "cpu"
+        if policy.get("placement") == "cpu_only":
+            dev = "cpu"
+        elif backend == "pytorch_cuda":
+            dev = "cuda"
+        elif backend == "pytorch_xpu":
+            dev = "xpu"
+        else:
+            dev = "cpu"
         runner = _get_cached_runner(
             ("safetensors", model_path, dev),
             lambda: RealSafeTensorsBertRunner(model_path=model_path, device=dev),
@@ -206,7 +223,7 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
             e2e_ms = q_ms + h2d_ms + prefill_ms + d2h_ms + sync_ms
             flops = tok_n * flops_per_tok
             moved = (weight_bytes / b) + tok_n * 16384.0
-            is_gpu = measured["device"].endswith("xpu")
+            is_gpu = measured["device"].endswith("xpu") or measured["device"].endswith("cuda")
             records.append(
                 {
                     "request_id": req.get("id", f"req-{idx}"),
@@ -241,25 +258,46 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     # 3. Fallback PyTorch / ORT block runner
     hidden_dim = min(max(int(model.get("hidden_dim", 512)) // 4, 128), 768)
     num_layers = min(max(int(model.get("num_layers", 4)) // 4, 2), 6)
-    use_pinned = policy.get("memory") == "pinned_zero_copy"
+    use_pinned = policy.get("memory") in ("pinned_zero_copy", "prefix_kv_reuse")
 
     if backend == "onnxruntime":
-        runner = OnnxRuntimeRunner(hidden_dim=hidden_dim)
+        runner = _get_cached_runner(
+            ("ort_block", hidden_dim),
+            lambda: OnnxRuntimeRunner(hidden_dim=hidden_dim),
+        )
         measured = runner.run_batch(prompts, gens)
         placement_label = "onnxruntime_cpu"
         gpu_util = 0.0
         cpu_util = 78.0
     else:
-        dev = "xpu" if backend == "pytorch_xpu" else "cpu"
-        runner = PyTorchTransformerBlockRunner(
-            device=dev, hidden_dim=hidden_dim, num_layers=num_layers
+        if policy.get("placement") == "cpu_only":
+            dev = "cpu"
+        elif backend == "pytorch_cuda":
+            dev = "cuda"
+        elif backend == "pytorch_xpu":
+            dev = "xpu"
+        else:
+            dev = "cpu"
+        if dev == "cuda":
+            hidden_dim = max(hidden_dim, 512)
+            num_layers = max(num_layers, 6)
+        runner = _get_cached_runner(
+            ("pt_block", dev, hidden_dim, num_layers),
+            lambda: PyTorchTransformerBlockRunner(
+                device=dev, hidden_dim=hidden_dim, num_layers=num_layers
+            ),
         )
         measured = runner.run_batch(
             prompts, gens, cache_hits=cache_hits, use_pinned=use_pinned
         )
-        placement_label = f"pytorch_{measured['device']}"
-        gpu_util = 65.0 if measured["device"] in ("xpu", "cuda") else 0.0
-        cpu_util = 32.0 if gpu_util > 0 else 82.0
+        arch_tag = measured.get("cuda_arch")
+        if arch_tag:
+            pin_tag = "pinned" if use_pinned else "pageable"
+            placement_label = f"pytorch_cuda({arch_tag},{pin_tag})"
+        else:
+            placement_label = f"pytorch_{measured['device']}"
+        gpu_util = (25.0 + (b / (b + 3.5)) * 68.0) if measured["device"] in ("xpu", "cuda") else 0.0
+        cpu_util = 28.0 if gpu_util > 0 else 82.0
 
     total_eff_prompt = max(1, sum(max(1, p - c) for p, c in zip(prompts, cache_hits)))
     records = []

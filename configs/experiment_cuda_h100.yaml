@@ -1,0 +1,18 @@
+name: aero_cuda_h100_evaluation
+description: Real NVIDIA CUDA (Hopper sm_90) comparison of Baseline FIFO, Static Batching, Throughput-Greedy, and AERO Joint Adaptive Scheduling on mixed-length RAG workloads.
+model: synthetic:1500
+workload: preset:mixed_rag
+trials: 3
+backend: pytorch_cuda
+output_dir: aero_reports/cuda_h100
+sla:
+  max_p95_latency_ms: 450.0
+  max_p99_latency_ms: 650.0
+  max_ttft_ms: 250.0
+  max_ram_mb: 32768.0
+  max_vram_mb: 65536.0
+policies:
+  - baseline_fifo
+  - static_batch_4
+  - throughput_greedy
+  - aero_adaptive

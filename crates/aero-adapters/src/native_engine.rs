@@ -16,6 +16,8 @@ pub enum BackendMode {
     NativeRust,
     #[serde(rename = "pytorch_xpu", alias = "py_torch_xpu")]
     PyTorchXpu,
+    #[serde(rename = "pytorch_cuda", alias = "py_torch_cuda")]
+    PyTorchCuda,
     #[serde(rename = "pytorch_cpu", alias = "py_torch_cpu")]
     PyTorchCpu,
     #[serde(rename = "onnxruntime", alias = "onnx_runtime")]
@@ -29,6 +31,7 @@ impl BackendMode {
             BackendMode::Calibrated => "calibrated_hw_model",
             BackendMode::NativeRust => "native_rust_kernels",
             BackendMode::PyTorchXpu => "pytorch_xpu",
+            BackendMode::PyTorchCuda => "pytorch_cuda",
             BackendMode::PyTorchCpu => "pytorch_cpu",
             BackendMode::OnnxRuntime => "onnxruntime",
             BackendMode::Ollama => "ollama",
@@ -434,25 +437,40 @@ struct PersistentPyWorker {
 
 impl PersistentPyWorker {
     fn spawn() -> Result<Self> {
-        let mut cmd = Command::new("python");
-        cmd.args(["-u", "-m", "aero_bench.bridge", "--worker"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        if let Ok(cwd) = std::env::current_dir() {
-            let py_dir = cwd.join("python");
-            if py_dir.exists() {
-                let existing = std::env::var("PYTHONPATH").unwrap_or_default();
-                let new_pp = if existing.is_empty() {
-                    py_dir.display().to_string()
-                } else {
-                    format!("{};{}", py_dir.display(), existing)
-                };
-                cmd.env("PYTHONPATH", new_pp);
+        let mut last_err = None;
+        let mut child_opt = None;
+        for py in ["python3", "python"] {
+            let mut cmd = Command::new(py);
+            cmd.args(["-u", "-m", "aero_bench.bridge", "--worker"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            if let Ok(cwd) = std::env::current_dir() {
+                let py_dir = cwd.join("python");
+                if py_dir.exists() {
+                    let existing = std::env::var("PYTHONPATH").unwrap_or_default();
+                    let sep = if cfg!(windows) { ";" } else { ":" };
+                    let new_pp = if existing.is_empty() {
+                        py_dir.display().to_string()
+                    } else {
+                        format!("{}{}{}", py_dir.display(), sep, existing)
+                    };
+                    cmd.env("PYTHONPATH", new_pp);
+                }
+            }
+            match cmd.spawn() {
+                Ok(c) => {
+                    child_opt = Some(c);
+                    break;
+                }
+                Err(e) => last_err = Some(e),
             }
         }
-        let mut child = cmd.spawn().map_err(|e| {
-            AeroError::BackendFailure(format!("Failed to launch persistent python worker: {e}"))
+        let mut child = child_opt.ok_or_else(|| {
+            AeroError::BackendFailure(format!(
+                "Failed to launch persistent python worker: {}",
+                last_err.map(|e| e.to_string()).unwrap_or_else(|| "unknown".to_string())
+            ))
         })?;
         let stdin = child.stdin.take().ok_or_else(|| {
             AeroError::BackendFailure("Failed to capture python worker stdin".to_string())

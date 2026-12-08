@@ -1,0 +1,15 @@
+{
+  "job_id": "aijob-e00bt8f0j98kbp7stt",
+  "job_name": "aero-onnx-pt-h100-v3",
+  "hardware": "NVIDIA H100 80GB HBM3 (sm_90, 81559 MiB)",
+  "workload": "configs/workload_real_cluster.json (12 real ML systems RAG queries)",
+  "onnx_bge_large": [
+    {"format": "ONNX", "model": "BAAI/bge-large-en-v1.5", "provider": "cpu", "policy": "baseline_fifo_cpu", "max_batch": 1, "requests": 12, "wall_ms": 1487.3, "tokens_processed": 950, "throughput_tps": 638.76, "e2e_p50_ms": 79.87, "e2e_p95_ms": 255.12, "e2e_p99_ms": 274.74, "ttft_p95_ms": 1.92, "h2d_ms": 1.20, "infer_ms": 1469.96, "d2h_ms": 0.60, "peak_vram_mb": 6026.5, "sample_output": "shape=[1, 44, 1024] norm0=17.765"},
+    {"format": "ONNX", "model": "BAAI/bge-large-en-v1.5", "provider": "cuda", "policy": "static_batch_4_cuda", "max_batch": 4, "requests": 12, "wall_ms": 35.4, "tokens_processed": 950, "throughput_tps": 26864.32, "e2e_p50_ms": 7.97, "e2e_p95_ms": 20.73, "e2e_p99_ms": 20.73, "ttft_p95_ms": 0.34, "h2d_ms": 0.30, "infer_ms": 31.06, "d2h_ms": 0.15, "peak_vram_mb": 6026.5, "sample_output": "shape=[4, 198, 1024] norm0=17.765"},
+    {"format": "ONNX", "model": "BAAI/bge-large-en-v1.5", "provider": "cuda", "policy": "aero_adaptive_cuda", "max_batch": 8, "requests": 12, "wall_ms": 16.1, "tokens_processed": 950, "throughput_tps": 58972.78, "e2e_p50_ms": 7.92, "e2e_p95_ms": 8.17, "e2e_p99_ms": 8.17, "ttft_p95_ms": 0.23, "h2d_ms": 0.20, "infer_ms": 13.34, "d2h_ms": 0.10, "peak_vram_mb": 6026.5, "sample_output": "shape=[8, 107, 1024] norm0=17.765"}
+  ],
+  "safetensors_qwen25_3b": [
+    {"format": "SafeTensors-BF16", "model": "Qwen/Qwen2.5-3B-Instruct", "provider": "cuda", "policy": "baseline_fifo", "max_batch": 1, "requests": 12, "wall_ms": 11977.1, "tokens_processed": 624, "throughput_tps": 52.10, "e2e_p50_ms": 928.91, "e2e_p95_ms": 1237.77, "e2e_p99_ms": 1239.97, "ttft_p95_ms": 19.45, "h2d_ms": 0.85, "infer_ms": 11957.85, "d2h_ms": 0.59, "peak_vram_mb": 6047.2, "sample_output": " System: In autoregressive language model decoding, when the batch size is 1, the model processes one sequence at a time, leading to frequent memory access patt"},
+    {"format": "SafeTensors-BF16", "model": "Qwen/Qwen2.5-3B-Instruct", "provider": "cuda", "policy": "aero_adaptive", "max_batch": 6, "requests": 12, "wall_ms": 2531.8, "tokens_processed": 672, "throughput_tps": 265.42, "e2e_p50_ms": 1265.87, "e2e_p95_ms": 1433.27, "e2e_p99_ms": 1433.27, "ttft_p95_ms": 22.91, "h2d_ms": 0.14, "infer_ms": 2527.67, "d2h_ms": 0.14, "peak_vram_mb": 6145.0, "sample_output": " System: In autoregressive language model decoding, when the batch size is 1, the model processes one sequence at a time, leading to frequent memory access patt"}
+  ]
+}

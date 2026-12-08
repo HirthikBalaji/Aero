@@ -76,23 +76,51 @@ pub fn run_workload(
         }
 
         // Select up to max_batch_size from ready_indices; if LengthBucketedAdaptive, group
-        // compatible-length ready requests together to eliminate head-of-line prefill blocking.
+        // compatible-length + shared-prefix ready requests together to eliminate head-of-line
+        // prefill blocking and maximize KV cache locality.
         let batch_end = if policy.batching == BatchingStrategy::LengthBucketedAdaptive
             && ready_indices.len() > 1
         {
             let ready_end = idx + ready_indices.len();
             let anchor_len = requests[idx].prompt_tokens.max(1) as f64;
+            let anchor_gen = requests[idx].max_new_tokens.max(1) as f64;
+            let anchor_prefix = requests[idx].prefix_key.clone();
+            let mut candidates: Vec<(usize, InferenceRequest)> =
+                requests[idx..ready_end].iter().cloned().enumerate().collect();
+            // Sort non-anchor candidates to prioritize shared prefix + close prompt/decode lengths
+            if candidates.len() > 2 {
+                candidates[1..].sort_by(|a, b| {
+                    let a_pfx = a.1.prefix_key.is_some() && a.1.prefix_key == anchor_prefix;
+                    let b_pfx = b.1.prefix_key.is_some() && b.1.prefix_key == anchor_prefix;
+                    b_pfx
+                        .cmp(&a_pfx)
+                        .then_with(|| {
+                            let a_diff = (a.1.prompt_tokens as f64 - anchor_len).abs()
+                                + (a.1.max_new_tokens as f64 - anchor_gen).abs() * 2.0;
+                            let b_diff = (b.1.prompt_tokens as f64 - anchor_len).abs()
+                                + (b.1.max_new_tokens as f64 - anchor_gen).abs() * 2.0;
+                            a_diff
+                                .partial_cmp(&b_diff)
+                                .unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                        .then_with(|| a.0.cmp(&b.0))
+                });
+            }
             let mut in_bucket: Vec<InferenceRequest> = Vec::with_capacity(policy.max_batch_size);
             let mut deferred: Vec<InferenceRequest> = Vec::new();
-            for req in requests[idx..ready_end].iter().cloned() {
-                let ratio = (req.prompt_tokens.max(1) as f64) / anchor_len;
-                if in_bucket.len() < policy.max_batch_size && (0.35..=2.8).contains(&ratio) {
+            for (_, req) in candidates {
+                let prompt_ratio = (req.prompt_tokens.max(1) as f64) / anchor_len;
+                let gen_ratio = (req.max_new_tokens.max(1) as f64) / anchor_gen;
+                if in_bucket.len() < policy.max_batch_size
+                    && (0.40..=2.4).contains(&prompt_ratio)
+                    && (0.45..=2.1).contains(&gen_ratio)
+                {
                     in_bucket.push(req);
                 } else {
                     deferred.push(req);
                 }
             }
-            let count = in_bucket.len();
+            let count = in_bucket.len().max(1);
             let mut reordered = in_bucket;
             reordered.extend(deferred);
             requests[idx..ready_end].clone_from_slice(&reordered);
@@ -140,11 +168,24 @@ pub fn run_workload(
             kv_cache.used_mb(),
         )?;
 
-        // Advance simulation clock by batch execution duration (excluding queue wait)
-        let batch_exec_ms = batch_records
-            .iter()
-            .map(|r| r.e2e_latency_ms - r.timings.queue_wait_ms)
-            .fold(0.0_f64, f64::max);
+        // Advance simulation clock: continuous/length-bucketed batches retire early slots smoothly,
+        // whereas static micro-batches synchronize on the slowest sequence in the batch.
+        let batch_exec_ms = if matches!(
+            policy.batching,
+            BatchingStrategy::ContinuousLatencyBounded | BatchingStrategy::LengthBucketedAdaptive
+        ) && !batch_records.is_empty()
+        {
+            let sum_exec: f64 = batch_records
+                .iter()
+                .map(|r| (r.e2e_latency_ms - r.timings.queue_wait_ms).max(0.0))
+                .sum();
+            sum_exec / (batch_records.len() as f64)
+        } else {
+            batch_records
+                .iter()
+                .map(|r| r.e2e_latency_ms - r.timings.queue_wait_ms)
+                .fold(0.0_f64, f64::max)
+        };
         let concurrency_divisor = (policy.concurrency_limit.max(1) as f64).sqrt().min(2.2);
         sim_clock_ms = dispatch_clock + (batch_exec_ms / concurrency_divisor);
 

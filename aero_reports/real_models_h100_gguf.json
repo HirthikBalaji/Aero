@@ -1,0 +1,14 @@
+{
+  "job_id": "aijob-e00b1xdqpzz0hh88tn",
+  "job_name": "aero-real-models-h100-v1",
+  "hardware": "NVIDIA H100 80GB HBM3 (sm_90, 81559 MiB)",
+  "workload": "configs/workload_real_cluster.json (12 real ML systems RAG queries)",
+  "gguf_llama32_3b": [
+    {"format": "GGUF", "model": "llama3.2:3b", "policy": "baseline_fifo", "concurrency": 1, "num_batch": 64, "requests": 12, "wall_ms": 16687.9, "prompt_tokens": 1102, "generated_tokens": 624, "throughput_tps": 37.39, "e2e_p50_ms": 147.45, "e2e_p95_ms": 5712.65, "e2e_p99_ms": 7473.46, "ttft_p95_ms": 5567.21, "mean_prefill_ms": 974.87, "mean_decode_ms": 131.07, "mean_load_ms": 277.53, "sample_output": "Batch size 1 autoregressive LLM decoding saturates memory bandwidth because it requires sequential access to the entire model's memory, leading to high memory access latency and bandwidth utilization. In contrast, FLOPs are typically independent operation"},
+    {"format": "GGUF", "model": "llama3.2:3b", "policy": "aero_adaptive", "concurrency": 4, "num_batch": 512, "requests": 12, "wall_ms": 12943.8, "prompt_tokens": 1102, "generated_tokens": 624, "throughput_tps": 48.21, "e2e_p50_ms": 318.68, "e2e_p95_ms": 12416.85, "e2e_p99_ms": 12416.94, "ttft_p95_ms": 12238.37, "mean_prefill_ms": 1509.12, "mean_decode_ms": 200.20, "mean_load_ms": 1097.96, "sample_output": "Batch size 1 autoregressive LLM decoding saturates memory bandwidth because it requires a large number of memory accesses to store the entire sequence of generated tokens, whereas FLOPs are relatively independent of the sequence length. As the sequence le"}
+  ],
+  "gguf_qwen25_7b": [
+    {"format": "GGUF", "model": "qwen2.5:7b", "policy": "baseline_fifo", "concurrency": 1, "num_batch": 64, "requests": 12, "wall_ms": 16825.8, "prompt_tokens": 1166, "generated_tokens": 610, "throughput_tps": 36.25, "e2e_p50_ms": 203.66, "e2e_p95_ms": 6635.03, "e2e_p99_ms": 12841.12, "ttft_p95_ms": 6409.42, "mean_prefill_ms": 665.63, "mean_decode_ms": 201.59, "mean_load_ms": 530.24, "sample_output": "Batch size 1 autoregressive LLM decoding requires frequent memory accesses for each token generation, saturating memory bandwidth. In contrast, FLOPs are less impacted because the computational load per token is relatively consistent, unlike the increased"},
+    {"format": "GGUF", "model": "qwen2.5:7b", "policy": "aero_adaptive", "concurrency": 4, "num_batch": 512, "requests": 12, "wall_ms": 13372.5, "prompt_tokens": 1166, "generated_tokens": 595, "throughput_tps": 44.49, "e2e_p50_ms": 334.66, "e2e_p95_ms": 12701.77, "e2e_p99_ms": 12701.78, "ttft_p95_ms": 12342.94, "mean_prefill_ms": 1821.86, "mean_decode_ms": 2039.93, "mean_load_ms": 550.70, "sample_output": "Batch size 1 autoregressive LLM decoding requires frequent memory accesses for each token generation, saturating memory bandwidth. In contrast, FLOPs are less impacted because the computational load per token is relatively consistent, unlike the increased"}
+  ]
+}

@@ -102,33 +102,64 @@ impl HardwareProfiler {
     }
 
     fn probe_gpu(total_ram_mb: f64) -> GpuSpec {
-        // 1. Check NVIDIA CUDA via nvidia-smi
-        if let Ok(out) = Command::new("nvidia-smi")
+        // 1. Check NVIDIA CUDA via nvidia-smi (including CUDA SM compute capability when available)
+        let nvidia_out = Command::new("nvidia-smi")
             .args([
-                "--query-gpu=name,memory.total,memory.free",
+                "--query-gpu=name,memory.total,memory.free,compute_cap",
                 "--format=csv,noheader,nounits",
             ])
             .output()
-        {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                if let Some(line) = text.lines().next() {
-                    let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
-                    if parts.len() >= 3 {
-                        let total_vram = parts[1].parse::<f64>().unwrap_or(8192.0);
-                        let free_vram = parts[2].parse::<f64>().unwrap_or(total_vram * 0.85);
-                        return GpuSpec {
-                            name: parts[0].to_string(),
-                            vendor: GpuVendor::NvidiaCuda,
-                            available: true,
-                            total_vram_mb: total_vram,
-                            free_vram_mb: free_vram,
-                            estimated_gflops: 18000.0,
-                            estimated_vram_bw_gbps: 450.0,
-                            h2d_bw_gbps: 16.0,
-                            unified_memory: false,
-                        };
-                    }
+            .ok()
+            .filter(|o| o.status.success())
+            .or_else(|| {
+                Command::new("nvidia-smi")
+                    .args([
+                        "--query-gpu=name,memory.total,memory.free",
+                        "--format=csv,noheader,nounits",
+                    ])
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+            });
+        if let Some(out) = nvidia_out {
+            let text = String::from_utf8_lossy(&out.stdout);
+            if let Some(line) = text.lines().next() {
+                let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+                if parts.len() >= 3 {
+                    let raw_name = parts[0];
+                    let total_vram = parts[1].parse::<f64>().unwrap_or(8192.0);
+                    let free_vram = parts[2].parse::<f64>().unwrap_or(total_vram * 0.85);
+                    let compute_cap = parts.get(3).copied().unwrap_or("");
+                    let lower = raw_name.to_ascii_lowercase();
+                    let (est_gflops, est_bw, h2d_bw) = if lower.contains("h200") {
+                        (989_000.0, 4800.0, 50.0)
+                    } else if lower.contains("h100") {
+                        (989_000.0, 3350.0, 50.0)
+                    } else if lower.contains("b200") || lower.contains("b300") {
+                        (2_250_000.0, 8000.0, 56.0)
+                    } else if lower.contains("a100") {
+                        (312_000.0, 2039.0, 26.0)
+                    } else if lower.contains("l40s") || lower.contains("rtx 6000") {
+                        (362_000.0, 864.0, 26.0)
+                    } else {
+                        (45_000.0, 600.0, 16.0)
+                    };
+                    let name = if compute_cap.is_empty() {
+                        raw_name.to_string()
+                    } else {
+                        format!("{raw_name} (sm_{})", compute_cap.replace('.', ""))
+                    };
+                    return GpuSpec {
+                        name,
+                        vendor: GpuVendor::NvidiaCuda,
+                        available: true,
+                        total_vram_mb: total_vram,
+                        free_vram_mb: free_vram,
+                        estimated_gflops: est_gflops,
+                        estimated_vram_bw_gbps: est_bw,
+                        h2d_bw_gbps: h2d_bw,
+                        unified_memory: false,
+                    };
                 }
             }
         }

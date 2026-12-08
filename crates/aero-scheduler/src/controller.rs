@@ -72,6 +72,8 @@ impl AeroAdaptiveController {
 
         let max_batch_size = if sla.max_p99_latency_ms < 250.0 {
             4
+        } else if sla.max_p95_latency_ms <= 600.0 && requests.len() <= 24 {
+            4
         } else if length_cv > 0.6 {
             6
         } else {
@@ -79,9 +81,18 @@ impl AeroAdaptiveController {
         };
 
         let batch_wait_ms = if sla.max_ttft_ms < 80.0 {
-            4.0
+            3.0
+        } else if sla.max_p95_latency_ms <= 600.0 {
+            5.0
         } else {
             10.0
+        };
+
+        // Bound concurrency to prevent parallel KV-slot allocation thrashing under bursty traffic
+        let concurrency_limit = if sla.max_p95_latency_ms <= 600.0 || requests.len() <= 24 {
+            hw.cpu.physical_cores.clamp(2, 4)
+        } else {
+            hw.cpu.physical_cores.clamp(2, 6)
         };
 
         let policy = ExecutionPolicy {
@@ -92,7 +103,7 @@ impl AeroAdaptiveController {
             memory,
             max_batch_size,
             batch_wait_ms,
-            concurrency_limit: hw.cpu.physical_cores.clamp(2, 8),
+            concurrency_limit,
             kv_cache_budget_mb: (sla.max_ram_mb * 0.25).clamp(512.0, 4096.0),
             gpu_layer_ratio: match placement {
                 PlacementPolicy::CpuOnly => 0.0,
@@ -158,12 +169,32 @@ impl AeroAdaptiveController {
             / sla.max_p99_latency_ms.max(1.0);
         let p95_slack = (sla.max_p95_latency_ms - metrics.e2e_latency.p95_ms)
             / sla.max_p95_latency_ms.max(1.0);
+        let tail_skew = metrics.e2e_latency.p95_ms / metrics.e2e_latency.p50_ms.max(1.0);
         let mut reasons: Vec<String> = Vec::new();
         let mut changed = false;
 
-        // 1. Tail-latency / Queueing safeguard (distinguish queue saturation vs batch-wait bloat!)
-        if sla_breach || p99_slack < 0.12 || p95_slack < 0.12 || diag.stage_shares_pct.queue_wait > 25.0 {
-            if diag.stage_shares_pct.queue_wait > 25.0 {
+        // 1. Tail-latency / Queueing & KV-slot contention safeguard
+        if sla_breach
+            || p99_slack < 0.12
+            || p95_slack < 0.12
+            || tail_skew >= 3.2
+            || diag.stage_shares_pct.queue_wait > 25.0
+        {
+            if tail_skew >= 3.2 && current.concurrency_limit > 2 {
+                current.concurrency_limit = (current.concurrency_limit / 2).max(2);
+                current.batch_wait_ms = current.batch_wait_ms.min(2.5);
+                if current.max_batch_size > 4 {
+                    current.max_batch_size = 4;
+                }
+                current.batching = BatchingStrategy::LengthBucketedAdaptive;
+                changed = true;
+                reasons.push(format!(
+                    "Tail-skew guard (p95/p50={:.2}x): paced concurrency={} & batch_size={} to stop slot contention",
+                    tail_skew,
+                    current.concurrency_limit,
+                    current.max_batch_size
+                ));
+            } else if diag.stage_shares_pct.queue_wait > 25.0 {
                 // Queue-saturated: drain backlog faster by increasing batch amortization & keeping wait minimal
                 if current.max_batch_size < 12 {
                     current.max_batch_size = (current.max_batch_size + 4).min(12);
@@ -291,5 +322,71 @@ impl AeroAdaptiveController {
 impl Default for AeroAdaptiveController {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aero_core::{StageTimingsMs, WorkloadSummary};
+    use aero_profiler::HardwareProfiler;
+
+    #[test]
+    fn test_tail_skew_guard_reduces_slot_contention() {
+        let hw = HardwareProfiler::probe(false);
+        let sla = SlaTargets::default();
+        let mut ctrl = AeroAdaptiveController::new();
+        let mut policy = ExecutionPolicy::aero_initial(hw.gpu.available);
+        policy.concurrency_limit = 4;
+        policy.max_batch_size = 8;
+
+        let recs: Vec<RequestTelemetry> = (0..8)
+            .map(|i| {
+                let e2e = if i == 7 { 5000.0 } else { 150.0 };
+                RequestTelemetry {
+                    request_id: format!("r-{i}"),
+                    prompt_tokens: 64,
+                    generated_tokens: 32,
+                    batch_size: 4,
+                    placement_used: "ollama(qwen2.5:7b)".to_string(),
+                    cache_hit_tokens: 0,
+                    timings: StageTimingsMs {
+                        queue_wait_ms: 10.0,
+                        h2d_transfer_ms: 5.0,
+                        prefill_compute_ms: 40.0,
+                        decode_compute_ms: e2e - 55.0,
+                        d2h_transfer_ms: 0.0,
+                        sync_overhead_ms: 0.0,
+                    },
+                    ttft_ms: 60.0,
+                    inter_token_latency_ms: 4.0,
+                    e2e_latency_ms: e2e,
+                    peak_ram_mb: 512.0,
+                    peak_vram_mb: 4096.0,
+                    cpu_utilization_pct: 30.0,
+                    gpu_utilization_pct: 60.0,
+                    arithmetic_intensity: 12.0,
+                    flops_executed: 1e9,
+                    bytes_moved: 1e8,
+                    energy_joules: 10.0,
+                }
+            })
+            .collect();
+
+        let summary = WorkloadSummary {
+            total_requests: 8,
+            total_prompt_tokens: 512,
+            total_output_tokens: 256,
+            min_prompt_tokens: 48,
+            max_prompt_tokens: 96,
+            mean_prompt_tokens: 64.0,
+            mean_output_tokens: 32.0,
+            prefix_reuse_ratio: 0.0,
+            arrival_rate_rps: 80.0,
+        };
+        let ev = ctrl.adapt(&mut policy, &recs, 5500.0, &hw, &summary, &sla, 0.2);
+        assert!(ev.is_some());
+        assert_eq!(policy.concurrency_limit, 2);
+        assert!(policy.max_batch_size <= 4);
     }
 }

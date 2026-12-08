@@ -1,0 +1,23 @@
+{
+  "job_id": "aijob-e00f319j0ptw4wvk5b",
+  "job_name": "aero-opt-models-h100-v2",
+  "hardware": "NVIDIA H100 80GB HBM3 (sm_90, 81559 MiB)",
+  "workload": "configs/workload_real_cluster.json (12 real ML systems RAG queries)",
+  "optimizations": [
+    "StaticCache + torch.compile(mode='reduce-overhead') CUDA-Graph decode",
+    "15-token shared system prompt prefix KV cache pinned in H100 VRAM",
+    "Per-request early-retirement continuous decode + (prefix_key, prompt_len, max_new_tokens) bucketing",
+    "GGUF parallel KV-slot pre-warming, bounded num_ctx=1024, consistent num_batch=512, OLLAMA_FLASH_ATTENTION=1, OLLAMA_KV_CACHE_TYPE=q8_0, and concurrency=2 SLA pacing (8ms stagger)"
+  ],
+  "gguf_llama32_3b_opt": [
+    {"format": "GGUF", "model": "llama3.2:3b", "policy": "aero_adaptive_opt", "concurrency": 2, "num_batch": 512, "num_ctx": 1024, "requests": 12, "wall_ms": 27229.6, "prompt_tokens": 1102, "generated_tokens": 624, "throughput_tps": 22.92, "e2e_p50_ms": 224.08, "e2e_p95_ms": 22147.64, "e2e_p99_ms": 22147.73, "ttft_p95_ms": 21989.39, "mean_prefill_ms": 4019.92, "mean_decode_ms": 511.13, "mean_load_ms": 0.58, "sample_output": "Batch size 1 autoregressive LLM decoding saturates memory bandwidth because it requires sequential memory accesses, where each output token is stored in memory before the next token is generated, leading to high memory bandwidth usage. In contrast, FLO"}
+  ],
+  "gguf_qwen25_7b_opt": [
+    {"format": "GGUF", "model": "qwen2.5:7b", "policy": "aero_adaptive_opt", "concurrency": 2, "num_batch": 512, "num_ctx": 1024, "requests": 12, "wall_ms": 1624.1, "prompt_tokens": 1166, "generated_tokens": 612, "throughput_tps": 376.83, "e2e_p50_ms": 244.78, "e2e_p95_ms": 336.08, "e2e_p99_ms": 362.95, "ttft_p95_ms": 31.63, "mean_prefill_ms": 16.36, "mean_decode_ms": 239.87, "mean_load_ms": 0.64, "sample_output": "Batch size 1 autoregressive LLM decoding requires frequent memory accesses for each token generation, which can saturate memory bandwidth. In contrast, floating-point operations (FLOPs) are less frequent per token, thus not being the primary"}
+  ],
+  "safetensors_qwen25_3b_opt": [
+    {"format": "SafeTensors-BF16", "model": "Qwen/Qwen2.5-3B-Instruct", "provider": "cuda", "engine": "eager_generate", "policy": "baseline_fifo", "max_batch": 1, "requests": 12, "wall_ms": 10965.2, "tokens_processed": 624, "throughput_tps": 56.91, "e2e_p50_ms": 847.72, "e2e_p95_ms": 1146.78, "e2e_p99_ms": 1157.54, "ttft_p95_ms": 17.95, "h2d_ms": 1.00, "infer_ms": 10936.48, "d2h_ms": 2.80, "peak_vram_mb": 6106.6, "sample_output": " System: In autoregressive language model decoding, when the batch size is 1, the model processes one sequence at a time, leading to frequent memory access patt"},
+    {"format": "SafeTensors-BF16", "model": "Qwen/Qwen2.5-3B-Instruct", "provider": "cuda_opt", "engine": "static_compiled_cudagraph", "policy": "aero_adaptive_opt_b1", "max_batch": 1, "requests": 12, "wall_ms": 3362.9, "tokens_processed": 624, "throughput_tps": 185.56, "e2e_p50_ms": 258.16, "e2e_p95_ms": 341.78, "e2e_p99_ms": 342.44, "ttft_p95_ms": 27.22, "h2d_ms": 0.69, "infer_ms": 3349.85, "d2h_ms": 0.60, "peak_vram_mb": 6131.3, "sample_output": " System: In autoregressive language model decoding, a batch size of 1 means that the model processes one input at a time, which can lead to frequent memory acce"},
+    {"format": "SafeTensors-BF16", "model": "Qwen/Qwen2.5-3B-Instruct", "provider": "cuda_opt", "engine": "static_compiled_cudagraph", "policy": "aero_adaptive_opt_b2", "max_batch": 2, "requests": 12, "wall_ms": 1963.4, "tokens_processed": 624, "throughput_tps": 317.82, "e2e_p50_ms": 301.03, "e2e_p95_ms": 402.81, "e2e_p99_ms": 402.81, "ttft_p95_ms": 31.55, "h2d_ms": 0.41, "infer_ms": 1955.49, "d2h_ms": 0.30, "peak_vram_mb": 6177.8, "sample_output": " System: In autoregressive language model decoding with a batch size of 1, the model processes one input at a time, leading to a high number of memory accesses "}
+  ]
+}

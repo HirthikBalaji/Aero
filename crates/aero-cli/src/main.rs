@@ -28,6 +28,7 @@ enum CliBackend {
     Calibrated,
     NativeRust,
     PytorchXpu,
+    PytorchCuda,
     PytorchCpu,
     Onnxruntime,
     Ollama,
@@ -39,6 +40,7 @@ impl From<CliBackend> for BackendMode {
             CliBackend::Calibrated => BackendMode::Calibrated,
             CliBackend::NativeRust => BackendMode::NativeRust,
             CliBackend::PytorchXpu => BackendMode::PyTorchXpu,
+            CliBackend::PytorchCuda => BackendMode::PyTorchCuda,
             CliBackend::PytorchCpu => BackendMode::PyTorchCpu,
             CliBackend::Onnxruntime => BackendMode::OnnxRuntime,
             CliBackend::Ollama => BackendMode::Ollama,
@@ -341,12 +343,20 @@ fn main() -> Result<()> {
             );
 
             // Check Python ML backends
-            if let Ok(out) = Command::new("python")
+            if let Ok(out) = Command::new("python3")
                 .args([
                     "-c",
-                    "import torch, onnxruntime; print('torch=' + torch.__version__ + ', xpu=' + str(hasattr(torch,'xpu') and torch.xpu.is_available()) + ', cuda=' + str(torch.cuda.is_available()) + ', ort=' + onnxruntime.__version__ + ' ' + str(onnxruntime.get_available_providers()))",
+                    "import torch; cuda=torch.cuda.is_available(); arch=(torch.cuda.get_device_name(0)+' sm_'+''.join(map(str,torch.cuda.get_device_capability(0)))) if cuda else 'none'; print(f'torch={torch.__version__}, xpu={hasattr(torch,\"xpu\") and torch.xpu.is_available()}, cuda={cuda} ({arch})')",
                 ])
                 .output()
+                .or_else(|_| {
+                    Command::new("python")
+                        .args([
+                            "-c",
+                            "import torch; cuda=torch.cuda.is_available(); arch=(torch.cuda.get_device_name(0)+' sm_'+''.join(map(str,torch.cuda.get_device_capability(0)))) if cuda else 'none'; print(f'torch={torch.__version__}, xpu={hasattr(torch,\"xpu\") and torch.xpu.is_available()}, cuda={cuda} ({arch})')",
+                        ])
+                        .output()
+                })
             {
                 let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 if !text.is_empty() {
