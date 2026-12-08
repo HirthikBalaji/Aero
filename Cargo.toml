@@ -15,8 +15,8 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
-authors = ["AERO Runtime Contributors"]
-repository = "https://github.com/aero-runtime/aero"
+authors = ["Hirthik Balaji C"]
+repository = "https://github.com/HirthikBalaji/Aero"
 
 [workspace.dependencies]
 anyhow = "1"
