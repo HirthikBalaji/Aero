@@ -3,9 +3,9 @@ use aero_adapters::{
     PythonBridgeBackend,
 };
 use aero_core::{
-    compute_ci95, AeroError, ExecutionPolicy, HardwareProfile, InferenceRequest, ModelDescriptor,
-    OptimizationProposal, PolicyTrialAggregate, ProposalStatus, RequestKind, Result, SlaTargets,
-    WorkloadSummary, WorkloadTrace,
+    compute_ci95, AeroError, AirLlmConfig, ExecutionPolicy, HardwareProfile, InferenceRequest,
+    ModelDescriptor, OptimizationProposal, PolicyTrialAggregate, ProposalStatus, RequestKind,
+    Result, SlaTargets, WorkloadSummary, WorkloadTrace,
 };
 use aero_profiler::HardwareProfiler;
 use aero_scheduler::run_workload;
@@ -30,6 +30,8 @@ pub struct ExperimentConfig {
     pub policies: Vec<String>,
     #[serde(default = "default_output_dir")]
     pub output_dir: String,
+    #[serde(default)]
+    pub airllm: AirLlmConfig,
 }
 
 fn default_trials() -> usize {
@@ -183,6 +185,13 @@ pub fn resolve_policy(name: &str, gpu_available: bool) -> ExecutionPolicy {
 }
 
 pub fn make_backend(mode: BackendMode) -> Box<dyn InferenceBackend> {
+    make_backend_with_config(mode, None)
+}
+
+pub fn make_backend_with_config(
+    mode: BackendMode,
+    airllm: Option<AirLlmConfig>,
+) -> Box<dyn InferenceBackend> {
     match mode {
         BackendMode::Calibrated => Box::new(CalibratedBackend),
         BackendMode::NativeRust => Box::new(NativeRustBackend),
@@ -190,17 +199,25 @@ pub fn make_backend(mode: BackendMode) -> Box<dyn InferenceBackend> {
         | BackendMode::PyTorchCuda
         | BackendMode::PyTorchCpu
         | BackendMode::OnnxRuntime
-        | BackendMode::Ollama => Box::new(PythonBridgeBackend { mode }),
+        | BackendMode::Ollama
+        | BackendMode::AirLlm
+        | BackendMode::Auto => {
+            Box::new(PythonBridgeBackend::with_airllm(mode, airllm.unwrap_or_default()))
+        }
     }
 }
 
 /// Runs a controlled multi-policy experiment with repeated trials and 95% confidence intervals.
 pub fn run_experiment(config: &ExperimentConfig, base_dir: Option<&Path>) -> Result<ExperimentReport> {
+    let mut airllm_cfg = config.airllm.clone();
     let hw = HardwareProfiler::probe(true);
     let model = load_model_descriptor(&config.model)?;
     let trace = load_workload_trace(&config.workload, base_dir)?;
     let workload_summary = trace.summarize();
-    let backend = make_backend(config.backend);
+    if config.backend == BackendMode::AirLlm && !airllm_cfg.enabled {
+        airllm_cfg.enabled = true;
+    }
+    let backend = make_backend_with_config(config.backend, Some(airllm_cfg));
 
     let policy_names: Vec<String> = if config.policies.is_empty() {
         vec![

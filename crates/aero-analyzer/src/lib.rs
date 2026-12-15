@@ -145,7 +145,44 @@ impl BottleneckAnalyzer {
             });
         }
 
-        // 6. Memory bandwidth vs Compute bound (Roofline)
+        // 6. Storage I/O bottleneck for layer-wise streaming (AAIE / AirLLM)
+        let ls_records: Vec<_> = records
+            .iter()
+            .filter_map(|r| r.layer_streaming.as_ref())
+            .collect();
+        if !ls_records.is_empty() {
+            let ls_n = ls_records.len() as f64;
+            let mean_io_wait_ms: f64 = ls_records
+                .iter()
+                .map(|ls| ls.disk_to_cpu_transfer_ms + ls.layer_shard_loading_ms + ls.prefetch_wait_ms)
+                .sum::<f64>()
+                / ls_n;
+            let mean_tot_ms: f64 = ls_records
+                .iter()
+                .map(|ls| ls.total_inference_latency_ms.max(1.0))
+                .sum::<f64>()
+                / ls_n;
+            let mean_bw_mbps: f64 = ls_records
+                .iter()
+                .map(|ls| ls.storage_io_throughput_mbps)
+                .sum::<f64>()
+                / ls_n;
+            let io_share = ((mean_io_wait_ms / mean_tot_ms) * 100.0).clamp(0.0, 100.0);
+            if io_share >= 30.0 {
+                let sev = (io_share / 75.0).clamp(0.35, 0.99);
+                factors.push(BottleneckFactor {
+                    kind: BottleneckKind::StorageIoBound,
+                    severity: sev,
+                    share_pct: io_share,
+                    evidence: format!(
+                        "Layer-wise disk shard streaming consumes {:.1}% of inference latency ({:.1}ms I/O @ {:.1} MB/s vs compute)",
+                        io_share, mean_io_wait_ms, mean_bw_mbps
+                    ),
+                });
+            }
+        }
+
+        // 7. Memory bandwidth vs Compute bound (Roofline)
         if compute_share >= 35.0 {
             if mean_ai < ridge_point * 0.55 {
                 let sev = ((1.0 - (mean_ai / ridge_point).min(1.0)) * (compute_share / 100.0) * 1.15)
@@ -253,10 +290,68 @@ mod tests {
                 flops_executed: 1e9,
                 bytes_moved: 5e7,
                 energy_joules: 1.2,
+                layer_streaming: None,
             })
             .collect();
 
         let diag = BottleneckAnalyzer::diagnose(&records, 900.0, &hw, None, &sla);
         assert_eq!(diag.primary_bottleneck, BottleneckKind::IoTransferBound);
+    }
+
+    #[test]
+    fn test_diagnoses_storage_io_bound() {
+        let hw = HardwareProfiler::probe(false);
+        let sla = SlaTargets {
+            max_p95_latency_ms: 5000.0,
+            max_p99_latency_ms: 8000.0,
+            ..SlaTargets::default()
+        };
+        let records: Vec<RequestTelemetry> = (0..4)
+            .map(|i| RequestTelemetry {
+                request_id: format!("ls-{i}"),
+                prompt_tokens: 64,
+                generated_tokens: 16,
+                batch_size: 1,
+                placement_used: "upstream_airllm(cuda:0)".to_string(),
+                cache_hit_tokens: 0,
+                timings: StageTimingsMs {
+                    queue_wait_ms: 0.0,
+                    h2d_transfer_ms: 180.0,
+                    prefill_compute_ms: 25.0,
+                    decode_compute_ms: 25.0,
+                    d2h_transfer_ms: 2.0,
+                    sync_overhead_ms: 8.0,
+                },
+                ttft_ms: 160.0,
+                inter_token_latency_ms: 15.0,
+                e2e_latency_ms: 240.0,
+                peak_ram_mb: 1800.0,
+                peak_vram_mb: 1600.0,
+                cpu_utilization_pct: 30.0,
+                gpu_utilization_pct: 40.0,
+                arithmetic_intensity: 20.0,
+                flops_executed: 1e9,
+                bytes_moved: 5e7,
+                energy_joules: 3.0,
+                layer_streaming: Some(aero_core::LayerStreamingTelemetry {
+                    disk_to_cpu_transfer_ms: 140.0,
+                    layer_shard_loading_ms: 140.0,
+                    prefetch_wait_ms: 40.0,
+                    storage_io_throughput_mbps: 420.0,
+                    total_inference_latency_ms: 240.0,
+                    layers_streamed: 32,
+                    ..Default::default()
+                }),
+            })
+            .collect();
+
+        let diag = BottleneckAnalyzer::diagnose(&records, 960.0, &hw, None, &sla);
+        assert!(
+            diag.factors
+                .iter()
+                .any(|f| f.kind == BottleneckKind::StorageIoBound),
+            "expected StorageIoBound factor in diagnosis: {:?}",
+            diag.factors
+        );
     }
 }

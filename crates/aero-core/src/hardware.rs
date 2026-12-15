@@ -46,12 +46,39 @@ pub struct MemorySpec {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StorageSpec {
+    pub cache_dir: String,
+    pub total_disk_mb: f64,
+    pub available_disk_mb: f64,
+    /// Sequential read throughput in MB/s (measured or estimated).
+    pub read_throughput_mbps: f64,
+    /// Sequential write throughput in MB/s (measured or estimated).
+    pub write_throughput_mbps: f64,
+    pub measured: bool,
+}
+
+impl Default for StorageSpec {
+    fn default() -> Self {
+        Self {
+            cache_dir: std::env::temp_dir().display().to_string(),
+            total_disk_mb: 0.0,
+            available_disk_mb: 0.0,
+            read_throughput_mbps: 1200.0,
+            write_throughput_mbps: 600.0,
+            measured: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareProfile {
     pub host_os: String,
     pub arch: String,
     pub cpu: CpuSpec,
     pub gpu: GpuSpec,
     pub memory: MemorySpec,
+    #[serde(default)]
+    pub storage: StorageSpec,
 }
 
 impl HardwareProfile {

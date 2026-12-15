@@ -58,6 +58,52 @@ def handle_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
     flops_per_tok = 2.0 * float(model.get("parameter_count_millions", 500.0)) * 1e6
     weight_bytes = float(model.get("weight_size_mb", 300.0)) * 1024.0 * 1024.0
 
+    # 0. AERO AirLLM Intelligence Engine (AAIE) routing for `airllm` or `auto`
+    if backend in ("airllm", "auto"):
+        from .aaie import AirLLMIntelligenceEngine
+
+        air_cfg = dict(payload.get("airllm") or {})
+        if backend == "airllm" and "enabled" not in air_cfg:
+            air_cfg["enabled"] = True
+        engine = AirLLMIntelligenceEngine(config=air_cfg)
+        model_spec = str(model.get("path") or model.get("name") or "")
+        decision, hw_snap, m_analysis = engine.plan_execution(
+            model_desc=model,
+            model_spec=model_spec,
+            hardware_hint=payload.get("hardware"),
+            batch_size=b,
+            prompt_tokens=max(prompts) if prompts else 64,
+            expected_output_tokens=max(gens) if gens else 16,
+        )
+        if decision.warnings:
+            for w in decision.warnings:
+                sys.stderr.write(f"[AAIE WARNING] {w}\n")
+
+        if decision.selected_backend == "airllm":
+            try:
+                return engine.execute_upstream(
+                    model_spec=model_spec,
+                    prompts=prompts_txt,
+                    batch=batch,
+                    queue_waits_ms=queue_waits,
+                    cache_hits=cache_hits,
+                    model_analysis=m_analysis,
+                    hw=hw_snap,
+                    fallback_triggered=decision.fallback_from_airllm,
+                )
+            except Exception as exc:
+                if not engine.config.fallback_enabled:
+                    raise
+                sys.stderr.write(f"[AAIE FALLBACK] Upstream AirLLM failed ({exc}); falling back to compatible AERO backend.\n")
+                fallback_mode = engine.planner._conventional_backend_for(
+                    m_analysis, hw_snap, max(prompts) if prompts else 64, max(gens) if gens else 16
+                )
+                return handle_payload({**payload, "backend": fallback_mode})
+
+        chosen = decision.selected_backend if decision.selected_backend not in ("airllm", "auto") else "pytorch_cpu"
+        sys.stderr.write(f"[AAIE PLAN] Selected `{chosen}`: {decision.reason}\n")
+        return handle_payload({**payload, "backend": chosen})
+
     # 1. Real Ollama / llama.cpp GGUF inference
     if backend == "ollama":
         meta = model.get("metadata") or {}

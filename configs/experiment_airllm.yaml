@@ -1,0 +1,33 @@
+name: aero_aaie_layer_streaming_evaluation
+description: AAIE configuration demonstrating independent AirLLM settings, memory-budgeted planning, prefetch strategies, and clean fallback when AirLLM is unavailable or unsupported.
+model: configs/sample_llama_1.5b.gguf
+workload: configs/workload_mixed.json
+trials: 3
+backend: auto
+output_dir: aero_reports/aaie
+sla:
+  max_p95_latency_ms: 1500.0
+  max_p99_latency_ms: 2200.0
+  max_ttft_ms: 800.0
+  max_ram_mb: 12288.0
+  max_vram_mb: 6144.0
+policies:
+  - baseline_fifo
+  - static_batch_4
+  - aero_adaptive
+airllm:
+  enabled: true
+  execution_mode: auto
+  memory_budget: auto
+  prefetching: true
+  prefetch_strategy: adaptive
+  prefetch_queue_size: 1
+  cache_enabled: true
+  profiling: true
+  max_concurrent_models: 1
+  storage_cache_directory: null
+  fallback_enabled: true
+  compression: null
+  delete_original: false
+  clean_memory_per_layer: true
+  max_seq_len: 512

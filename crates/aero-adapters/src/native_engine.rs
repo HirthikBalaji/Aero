@@ -1,6 +1,6 @@
 use aero_core::{
-    AeroError, ExecutionPolicy, HardwareProfile, InferenceRequest, MemoryPolicy, ModelDescriptor,
-    PlacementPolicy, RequestTelemetry, Result, StageTimingsMs,
+    AeroError, AirLlmConfig, ExecutionPolicy, HardwareProfile, InferenceRequest, MemoryPolicy,
+    ModelDescriptor, PlacementPolicy, RequestTelemetry, Result, StageTimingsMs,
 };
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,9 @@ pub enum BackendMode {
     #[serde(rename = "onnxruntime", alias = "onnx_runtime")]
     OnnxRuntime,
     Ollama,
+    #[serde(rename = "airllm", alias = "air_llm")]
+    AirLlm,
+    Auto,
 }
 
 impl BackendMode {
@@ -35,6 +38,8 @@ impl BackendMode {
             BackendMode::PyTorchCpu => "pytorch_cpu",
             BackendMode::OnnxRuntime => "onnxruntime",
             BackendMode::Ollama => "ollama",
+            BackendMode::AirLlm => "airllm",
+            BackendMode::Auto => "auto",
         }
     }
 }
@@ -319,6 +324,7 @@ impl InferenceBackend for CalibratedBackend {
                 flops_executed: total_flops,
                 bytes_moved: total_bytes,
                 energy_joules,
+                layer_streaming: None,
             });
         }
 
@@ -424,9 +430,23 @@ impl InferenceBackend for NativeRustBackend {
     }
 }
 
-/// Bridge to Python real ML execution (`torch.xpu`, `torch` CPU, `onnxruntime`).
+/// Bridge to Python real ML execution (`torch.xpu`, `torch` CPU, `onnxruntime`, `ollama`, `airllm`, `auto`).
 pub struct PythonBridgeBackend {
     pub mode: BackendMode,
+    pub airllm: AirLlmConfig,
+}
+
+impl PythonBridgeBackend {
+    pub fn new(mode: BackendMode) -> Self {
+        Self {
+            mode,
+            airllm: AirLlmConfig::default(),
+        }
+    }
+
+    pub fn with_airllm(mode: BackendMode, airllm: AirLlmConfig) -> Self {
+        Self { mode, airllm }
+    }
 }
 
 struct PersistentPyWorker {
@@ -435,12 +455,44 @@ struct PersistentPyWorker {
     stdout: BufReader<ChildStdout>,
 }
 
+fn is_usable_python3(bin: &str) -> bool {
+    Command::new(bin)
+        .args([
+            "-c",
+            "import sys; raise SystemExit(0 if sys.version_info[0] >= 3 else 1)",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 impl PersistentPyWorker {
     fn spawn() -> Result<Self> {
+        let mut candidates: Vec<String> = Vec::new();
+        for env_key in ["AERO_PYTHON", "PYTHON"] {
+            if let Ok(val) = std::env::var(env_key) {
+                let trimmed = val.trim();
+                if !trimmed.is_empty() {
+                    candidates.push(trimmed.to_string());
+                }
+            }
+        }
+        if cfg!(windows) {
+            candidates.extend(["python".to_string(), "python3".to_string()]);
+        } else {
+            candidates.extend(["python3".to_string(), "python".to_string()]);
+        }
+
         let mut last_err = None;
         let mut child_opt = None;
-        for py in ["python3", "python"] {
-            let mut cmd = Command::new(py);
+        for py in candidates {
+            if !is_usable_python3(&py) {
+                continue;
+            }
+            let mut cmd = Command::new(&py);
             cmd.args(["-u", "-m", "aero_bench.bridge", "--worker"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
@@ -469,7 +521,9 @@ impl PersistentPyWorker {
         let mut child = child_opt.ok_or_else(|| {
             AeroError::BackendFailure(format!(
                 "Failed to launch persistent python worker: {}",
-                last_err.map(|e| e.to_string()).unwrap_or_else(|| "unknown".to_string())
+                last_err
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "no working Python 3 interpreter found".to_string())
             ))
         })?;
         let stdin = child.stdin.take().ok_or_else(|| {
@@ -492,9 +546,13 @@ impl PersistentPyWorker {
         let mut resp = String::new();
         self.stdout.read_line(&mut resp)?;
         if resp.trim().is_empty() {
-            return Err(AeroError::BackendFailure(
-                "Python worker returned empty response".to_string(),
-            ));
+            let status_note = match self._child.try_wait() {
+                Ok(Some(st)) => format!(" (worker exited with {st})"),
+                _ => String::new(),
+            };
+            return Err(AeroError::BackendFailure(format!(
+                "Python worker returned empty response{status_note}"
+            )));
         }
         serde_json::from_str::<Vec<RequestTelemetry>>(resp.trim()).map_err(|e| {
             AeroError::BackendFailure(format!("Invalid JSON from python worker: {e}"))
@@ -528,6 +586,7 @@ impl InferenceBackend for PythonBridgeBackend {
             "model": model,
             "hardware": hw,
             "active_kv_mb": active_kv_mb,
+            "airllm": self.airllm,
         });
         let payload_str = payload.to_string();
 

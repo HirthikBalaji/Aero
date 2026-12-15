@@ -280,6 +280,13 @@ impl AeroAdaptiveController {
                     reasons.push("Offloaded 85% layers to GPU to relieve CPU compute saturation".to_string());
                 }
             }
+            BottleneckKind::StorageIoBound => {
+                if current.memory != MemoryPolicy::LayerWiseStreaming {
+                    current.memory = MemoryPolicy::LayerWiseStreaming;
+                    changed = true;
+                    reasons.push("Retained LayerWiseStreaming with aggressive shard prefetching due to storage I/O dominance".to_string());
+                }
+            }
             _ => {}
         }
 
@@ -369,6 +376,7 @@ mod tests {
                     flops_executed: 1e9,
                     bytes_moved: 1e8,
                     energy_joules: 10.0,
+                    layer_streaming: None,
                 }
             })
             .collect();

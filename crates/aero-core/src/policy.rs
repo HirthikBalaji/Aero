@@ -33,6 +33,79 @@ pub enum MemoryPolicy {
     PrefixKvReuse,
     PagedEviction,
     PinnedZeroCopy,
+    LayerWiseStreaming,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirLlmExecutionMode {
+    Auto,
+    ForceAirllm,
+    Disabled,
+}
+
+impl Default for AirLlmExecutionMode {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PrefetchStrategy {
+    Adaptive,
+    Sequential,
+    BoundedQueue,
+}
+
+impl Default for PrefetchStrategy {
+    fn default() -> Self {
+        Self::Adaptive
+    }
+}
+
+/// Optional configuration block for the AERO AirLLM Intelligence Engine (AAIE).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AirLlmConfig {
+    pub enabled: bool,
+    pub execution_mode: AirLlmExecutionMode,
+    /// "auto" or an explicit memory budget string (e.g. "4096mb", "0.75").
+    pub memory_budget: String,
+    pub prefetching: bool,
+    pub prefetch_strategy: PrefetchStrategy,
+    pub prefetch_queue_size: usize,
+    pub cache_enabled: bool,
+    pub profiling: bool,
+    pub max_concurrent_models: usize,
+    pub storage_cache_directory: Option<String>,
+    pub fallback_enabled: bool,
+    pub compression: Option<String>,
+    pub delete_original: bool,
+    pub clean_memory_per_layer: bool,
+    pub max_seq_len: usize,
+}
+
+impl Default for AirLlmConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            execution_mode: AirLlmExecutionMode::Auto,
+            memory_budget: "auto".to_string(),
+            prefetching: true,
+            prefetch_strategy: PrefetchStrategy::Adaptive,
+            prefetch_queue_size: 1,
+            cache_enabled: true,
+            profiling: true,
+            max_concurrent_models: 1,
+            storage_cache_directory: None,
+            fallback_enabled: true,
+            compression: None,
+            delete_original: false,
+            clean_memory_per_layer: true,
+            max_seq_len: 512,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

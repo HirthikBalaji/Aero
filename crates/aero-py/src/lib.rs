@@ -63,9 +63,12 @@ fn run_schedule(
     let backend_mode = match backend {
         "native_rust" => BackendMode::NativeRust,
         "pytorch_xpu" => BackendMode::PyTorchXpu,
+        "pytorch_cuda" => BackendMode::PyTorchCuda,
         "pytorch_cpu" => BackendMode::PyTorchCpu,
         "onnxruntime" => BackendMode::OnnxRuntime,
         "ollama" => BackendMode::Ollama,
+        "airllm" => BackendMode::AirLlm,
+        "auto" => BackendMode::Auto,
         _ => BackendMode::Calibrated,
     };
 

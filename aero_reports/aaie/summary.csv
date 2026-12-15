@@ -1,0 +1,4 @@
+policy,backend,throughput_tps,throughput_ci_low,throughput_ci_high,p50_ms,p95_ms,p99_ms,ttft_p95_ms,itl_ms,peak_ram_mb,peak_vram_mb,gpu_util_pct,kv_hit_pct,energy_j,sla_compliant
+baseline_fifo,auto,538.999,511.935,566.063,94.619,136.735,149.117,86.437,1.340,428.82,0.00,0.00,0.00,58.320,true
+static_batch_4,auto,529.625,444.014,615.235,324.479,507.041,766.975,346.195,4.946,804.95,829.70,41.71,0.00,92.288,true
+aero_adaptive,auto,543.208,538.875,547.540,119.806,204.557,217.152,54.579,3.418,840.72,865.70,41.71,27.13,106.761,true

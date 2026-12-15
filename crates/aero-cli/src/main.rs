@@ -1,9 +1,9 @@
 use aero_adapters::{load_model_descriptor, BackendMode};
 use aero_benchmark::{
-    load_experiment_config, load_workload_trace, make_backend, render_markdown_report,
+    load_experiment_config, load_workload_trace, make_backend_with_config, render_markdown_report,
     resolve_policy, run_experiment, write_report_artifacts, ExperimentReport,
 };
-use aero_core::{OptimizationProposal, ProposalStatus, SlaTargets};
+use aero_core::{AirLlmConfig, OptimizationProposal, ProposalStatus, SlaTargets};
 use aero_profiler::HardwareProfiler;
 use aero_scheduler::run_workload;
 use anyhow::{Context, Result};
@@ -32,6 +32,8 @@ enum CliBackend {
     PytorchCpu,
     Onnxruntime,
     Ollama,
+    Airllm,
+    Auto,
 }
 
 impl From<CliBackend> for BackendMode {
@@ -44,6 +46,8 @@ impl From<CliBackend> for BackendMode {
             CliBackend::PytorchCpu => BackendMode::PyTorchCpu,
             CliBackend::Onnxruntime => BackendMode::OnnxRuntime,
             CliBackend::Ollama => BackendMode::Ollama,
+            CliBackend::Airllm => BackendMode::AirLlm,
+            CliBackend::Auto => BackendMode::Auto,
         }
     }
 }
@@ -105,7 +109,25 @@ enum Commands {
         model: String,
     },
 
-    /// Probe host CPU, RAM, GPU/XPU/CUDA, and Python ML backends.
+    /// Run AAIE execution planning (memory/storage analysis + explainable backend choice).
+    Plan {
+        /// Model path, HuggingFace repo id, `ollama:<tag>`, or `synthetic:<M>`
+        model: String,
+        /// Optional workload JSON or preset
+        #[arg(long, default_value = "preset:mixed_rag")]
+        workload: String,
+        /// Enable AirLLM layer-wise intelligence evaluation
+        #[arg(long)]
+        airllm: bool,
+        /// Execution mode (`auto`, `force_airllm`, `disabled`)
+        #[arg(long, default_value = "auto")]
+        execution_mode: String,
+        /// Custom shard storage cache directory
+        #[arg(long)]
+        cache_dir: Option<PathBuf>,
+    },
+
+    /// Probe host CPU, RAM, GPU/XPU/CUDA, Storage, and Python ML / AirLLM backends.
     Doctor,
 
     /// Serve the AERO HTTP API and React dashboard.
@@ -143,7 +165,12 @@ fn main() -> Result<()> {
                 ..SlaTargets::default()
             };
             let exec_policy = resolve_policy(&policy, hw.gpu.available);
-            let backend_impl = make_backend(backend.into());
+            let mut airllm_cfg = AirLlmConfig::default();
+            let backend_mode: BackendMode = backend.into();
+            if backend_mode == BackendMode::AirLlm {
+                airllm_cfg.enabled = true;
+            }
+            let backend_impl = make_backend_with_config(backend_mode, Some(airllm_cfg));
 
             // Also run baseline FIFO for direct comparison when running adaptive
             let outcome = run_workload(
@@ -312,6 +339,32 @@ fn main() -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&desc)?);
         }
 
+        Commands::Plan {
+            model,
+            workload,
+            airllm,
+            execution_mode,
+            cache_dir,
+        } => {
+            let hw = HardwareProfiler::probe(true);
+            let model_desc = load_model_descriptor(&model)?;
+            let trace = load_workload_trace(&workload, None)?;
+            let plan_req = serde_json::json!({
+                "command": "plan",
+                "model_spec": model,
+                "model": model_desc,
+                "workload": trace.summarize(),
+                "hardware": hw,
+                "airllm": {
+                    "enabled": airllm || execution_mode == "force_airllm",
+                    "execution_mode": execution_mode,
+                    "storage_cache_directory": cache_dir.map(|p| p.display().to_string()),
+                }
+            });
+            let out = run_aaie_python_command(&plan_req)?;
+            println!("{out}");
+        }
+
         Commands::Doctor => {
             let hw = HardwareProfiler::probe(true);
             println!("=== AERO Hardware & Backend Doctor ===");
@@ -341,29 +394,20 @@ fn main() -> Result<()> {
                 hw.gpu.total_vram_mb,
                 hw.gpu.unified_memory
             );
+            println!(
+                "Storage:    {:.0} MB total / {:.0} MB free | R={:.1} MB/s | W={:.1} MB/s (measured={})",
+                hw.storage.total_disk_mb,
+                hw.storage.available_disk_mb,
+                hw.storage.read_throughput_mbps,
+                hw.storage.write_throughput_mbps,
+                hw.storage.measured
+            );
 
-            // Check Python ML backends
-            if let Ok(out) = Command::new("python3")
-                .args([
-                    "-c",
-                    "import torch; cuda=torch.cuda.is_available(); arch=(torch.cuda.get_device_name(0)+' sm_'+''.join(map(str,torch.cuda.get_device_capability(0)))) if cuda else 'none'; print(f'torch={torch.__version__}, xpu={hasattr(torch,\"xpu\") and torch.xpu.is_available()}, cuda={cuda} ({arch})')",
-                ])
-                .output()
-                .or_else(|_| {
-                    Command::new("python")
-                        .args([
-                            "-c",
-                            "import torch; cuda=torch.cuda.is_available(); arch=(torch.cuda.get_device_name(0)+' sm_'+''.join(map(str,torch.cuda.get_device_capability(0)))) if cuda else 'none'; print(f'torch={torch.__version__}, xpu={hasattr(torch,\"xpu\") and torch.xpu.is_available()}, cuda={cuda} ({arch})')",
-                        ])
-                        .output()
-                })
-            {
-                let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                if !text.is_empty() {
-                    println!("Python ML:  {}", text);
-                } else {
-                    println!("Python ML:  Not fully configured");
-                }
+            // Check Python ML & AAIE (AirLLM) backends
+            if let Ok(text) = run_aaie_python_command(&serde_json::json!({"command": "doctor", "hardware": hw})) {
+                println!("AAIE/ML:    {}", text);
+            } else {
+                println!("Python ML:  Not fully configured");
             }
         }
 
@@ -377,6 +421,62 @@ fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn run_aaie_python_command(payload: &serde_json::Value) -> Result<String> {
+    let encoded = payload.to_string();
+    let mut last_err = None;
+    let candidates: Vec<String> = std::env::var("AERO_PYTHON")
+        .or_else(|_| std::env::var("PYTHON"))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .into_iter()
+        .chain(if cfg!(windows) {
+            ["python".to_string(), "python3".to_string()]
+        } else {
+            ["python3".to_string(), "python".to_string()]
+        })
+        .collect();
+    for py in candidates {
+        let mut cmd = Command::new(&py);
+        cmd.args(["-m", "aero_bench.aaie", "--stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        if let Ok(cwd) = std::env::current_dir() {
+            let py_dir = cwd.join("python");
+            if py_dir.exists() {
+                let existing = std::env::var("PYTHONPATH").unwrap_or_default();
+                let sep = if cfg!(windows) { ";" } else { ":" };
+                let new_pp = if existing.is_empty() {
+                    py_dir.display().to_string()
+                } else {
+                    format!("{}{}{}", py_dir.display(), sep, existing)
+                };
+                cmd.env("PYTHONPATH", new_pp);
+            }
+        }
+        match cmd.spawn() {
+            Ok(mut child) => {
+                if let Some(mut stdin) = child.stdin.take() {
+                    use std::io::Write;
+                    let _ = stdin.write_all(encoded.as_bytes());
+                }
+                let out = child.wait_with_output()?;
+                if out.status.success() {
+                    return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+                }
+                last_err = Some(anyhow::anyhow!(
+                    "AAIE helper failed ({}): {}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ));
+            }
+            Err(e) => last_err = Some(e.into()),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| anyhow::anyhow!("Python runtime not found")))
 }
 
 fn content_type_for(path: &Path) -> &'static str {

@@ -675,6 +675,9 @@ class RealOllamaRunner:
             try:
                 conn.request("POST", "/api/generate", body=body, headers=headers)
                 resp = conn.getresponse()
+                if resp.status >= 400:
+                    err_body = resp.read().decode("utf-8", errors="replace")
+                    raise RuntimeError(f"Ollama HTTP {resp.status} for model `{self.model_tag}`: {err_body}")
                 if stream:
                     while True:
                         raw_line = resp.readline()

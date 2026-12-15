@@ -29,6 +29,46 @@ impl StageTimingsMs {
     }
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LayerExecTrace {
+    pub layer_name: String,
+    pub shard_load_ms: f64,
+    pub h2d_ms: f64,
+    pub compute_ms: f64,
+    pub release_ms: f64,
+    pub prefetch_wait_ms: f64,
+    pub peak_vram_mb: f64,
+    pub cache_hit: bool,
+}
+
+/// Granular per-request telemetry collected when executing via AAIE / AirLLM layer-wise streaming.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LayerStreamingTelemetry {
+    pub model_init_ms: f64,
+    pub initial_decomposition_ms: f64,
+    pub layer_shard_loading_ms: f64,
+    pub disk_to_cpu_transfer_ms: f64,
+    pub cpu_to_gpu_transfer_ms: f64,
+    pub per_layer_compute_ms: f64,
+    pub layer_release_ms: f64,
+    pub prefetch_wait_ms: f64,
+    /// Background I/O time overlapped with compute (tracked separately to prevent double counting).
+    pub overlapped_io_ms: f64,
+    pub cache_hit_rate_pct: f64,
+    pub storage_io_throughput_mbps: f64,
+    pub peak_gpu_memory_mb: f64,
+    pub peak_ram_memory_mb: f64,
+    pub tokens_per_sec: f64,
+    pub ttft_ms: f64,
+    pub total_inference_latency_ms: f64,
+    pub layers_streamed: usize,
+    pub prefetch_strategy_used: String,
+    pub execution_backend_actual: String,
+    pub fallback_triggered: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_traces: Vec<LayerExecTrace>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RequestTelemetry {
     pub request_id: String,
@@ -49,6 +89,8 @@ pub struct RequestTelemetry {
     pub flops_executed: f64,
     pub bytes_moved: f64,
     pub energy_joules: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_streaming: Option<LayerStreamingTelemetry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -58,6 +100,7 @@ pub enum BottleneckKind {
     ComputeBoundGpu,
     MemoryBandwidthBound,
     IoTransferBound,
+    StorageIoBound,
     SynchronizationBound,
     UnderBatchedLatencyUnderutilized,
     CacheMissRedundantPrefill,

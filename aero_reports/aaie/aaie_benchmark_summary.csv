@@ -1,0 +1,16 @@
+cache_state,hidden_dim,init_ms,latency_ms,layers,mode,model_config,peak_ram_mb,peak_vram_mb,planner_selected,prefetch_overlap_pct,prefetch_strategy,prompt_tokens,storage_io_mbps,tokens_per_sec,ttft_ms,weight_mb
+resident,384,0.0,32.88,4,conventional_cpu,Compact-4L-H384,489.8,0.0,,0.0,none,64,0.0,2433.28,14.79,27.04
+resident,384,34.79,944.11,4,conventional_xpu,Compact-4L-H384,855.8,31.09,,0.0,none,64,0.0,84.74,424.85,27.04
+cold,384,114.89,151.48,4,layer_stream_no_prefetch,Compact-4L-H384,871.5,0.0,,0.0,none,64,315.4,528.13,98.46,27.04
+warm,384,0.01,64.39,4,layer_stream_sequential,Compact-4L-H384,898.7,0.0,,75.5,sequential,64,1087.35,1242.42,41.85,27.04
+warm,384,0.01,63.02,4,layer_stream_adaptive,Compact-4L-H384,898.9,0.0,pytorch_xpu,79.7,adaptive,64,984.95,1269.51,40.96,27.04
+resident,512,0.0,53.38,8,conventional_cpu,Medium-8L-H512,961.6,0.0,,0.0,none,128,0.0,2847.76,24.02,96.09
+resident,512,102.65,500.79,8,conventional_xpu,Medium-8L-H512,938.3,110.5,,0.0,none,128,0.0,303.52,225.36,96.09
+cold,512,289.28,291.54,8,layer_stream_no_prefetch,Medium-8L-H512,1029.8,0.0,,0.0,none,128,732.84,521.37,189.5,96.09
+warm,512,0.01,228.86,8,layer_stream_sequential,Medium-8L-H512,1110.6,0.0,,64.3,sequential,128,831.91,664.15,148.76,96.09
+warm,512,0.01,182.39,8,layer_stream_adaptive,Medium-8L-H512,1110.6,0.0,pytorch_xpu,89.5,adaptive,128,1533.29,833.4,118.55,96.09
+resident,768,0.0,129.28,12,conventional_cpu,Wide-12L-H768,1340.9,0.0,,0.0,none,256,0.0,2165.89,58.17,324.18
+resident,768,433.84,1079.82,12,conventional_xpu,Wide-12L-H768,1349.3,372.8,,0.0,none,256,0.0,259.3,485.92,324.18
+cold,768,1094.78,867.24,12,layer_stream_no_prefetch,Wide-12L-H768,1635.4,0.0,,0.0,none,256,1190.18,322.86,563.7,324.18
+warm,768,0.01,643.87,12,layer_stream_sequential,Wide-12L-H768,1897.5,0.0,,91.8,sequential,256,1191.98,434.87,418.51,324.18
+warm,768,0.02,632.5,12,layer_stream_adaptive,Wide-12L-H768,1897.5,0.0,pytorch_xpu,91.9,adaptive,256,1185.79,442.69,411.12,324.18

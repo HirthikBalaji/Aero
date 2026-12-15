@@ -1,10 +1,12 @@
 use aero_core::{
     compute_distribution, BenchmarkMetrics, CpuSpec, GpuSpec, GpuVendor, HardwareProfile,
-    MemorySpec, RequestTelemetry, SlaTargets, StageSharesPct, StageTimingsMs,
+    MemorySpec, RequestTelemetry, SlaTargets, StageSharesPct, StageTimingsMs, StorageSpec,
 };
+use std::io::{Read, Write};
+use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
-use sysinfo::System;
+use sysinfo::{Disks, System};
 
 /// Probes the host system (CPU, RAM, GPU/XPU/CUDA) and collects runtime telemetry.
 pub struct HardwareProfiler;
@@ -37,6 +39,7 @@ impl HardwareProfiler {
         };
 
         let gpu = Self::probe_gpu(total_ram_mb);
+        let storage = Self::probe_storage(None, run_microbench);
 
         HardwareProfile {
             host_os: std::env::consts::OS.to_string(),
@@ -54,6 +57,70 @@ impl HardwareProfiler {
                 total_ram_mb,
                 available_ram_mb,
             },
+            storage,
+        }
+    }
+
+    /// Probes storage capacity and optionally runs a non-destructive 4MB sequential I/O check.
+    pub fn probe_storage(cache_dir: Option<&Path>, run_microbench: bool) -> StorageSpec {
+        let dir = cache_dir
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(std::env::temp_dir);
+        let canonical = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+        let target_raw = canonical.to_string_lossy().to_ascii_lowercase();
+        let target_str = target_raw
+            .strip_prefix(r"\\?\")
+            .unwrap_or(&target_raw)
+            .to_string();
+
+        let disks = Disks::new_with_refreshed_list();
+        let mut best_mount_len = 0usize;
+        let mut total_disk_mb = 0.0_f64;
+        let mut available_disk_mb = 0.0_f64;
+
+        for disk in &disks {
+            let mount_str = disk.mount_point().to_string_lossy().to_ascii_lowercase();
+            if target_str.starts_with(&mount_str) && mount_str.len() >= best_mount_len {
+                best_mount_len = mount_str.len();
+                total_disk_mb = (disk.total_space() as f64) / (1024.0 * 1024.0);
+                available_disk_mb = (disk.available_space() as f64) / (1024.0 * 1024.0);
+            }
+        }
+
+        let mut read_mbps = 1200.0_f64;
+        let mut write_mbps = 600.0_f64;
+        let mut measured = false;
+
+        if run_microbench && available_disk_mb > 32.0 {
+            let probe_file = dir.join(format!(".aero_storage_probe_{}.tmp", std::process::id()));
+            let payload = vec![0x5A_u8; 4 * 1024 * 1024];
+            let t_w = Instant::now();
+            if let Ok(mut f) = std::fs::File::create(&probe_file) {
+                if f.write_all(&payload).is_ok() && f.sync_all().is_ok() {
+                    let ws = t_w.elapsed().as_secs_f64().max(1e-4);
+                    write_mbps = (4.0 / ws).clamp(50.0, 12000.0);
+                    drop(f);
+                    let mut read_buf = Vec::with_capacity(4 * 1024 * 1024);
+                    let t_r = Instant::now();
+                    if let Ok(mut rf) = std::fs::File::open(&probe_file) {
+                        if rf.read_to_end(&mut read_buf).is_ok() {
+                            let rs = t_r.elapsed().as_secs_f64().max(1e-4);
+                            read_mbps = (4.0 / rs).clamp(50.0, 14000.0);
+                            measured = true;
+                        }
+                    }
+                }
+            }
+            let _ = std::fs::remove_file(&probe_file);
+        }
+
+        StorageSpec {
+            cache_dir: dir.display().to_string(),
+            total_disk_mb,
+            available_disk_mb,
+            read_throughput_mbps: read_mbps,
+            write_throughput_mbps: write_mbps,
+            measured,
         }
     }
 

@@ -8,6 +8,7 @@
 2. **AERO Analyzer (`crates/aero-analyzer`)** — Classifies bottlenecks (`ComputeBoundCpu`, `ComputeBoundGpu`, `MemoryBandwidthBound`, `IoTransferBound`, `SynchronizationBound`, `UnderBatchedLatencyUnderutilized`, `CacheMissRedundantPrefill`, `SlaTailLatencyViolation`) with quantitative root-cause attribution.
 3. **AERO Scheduler (`crates/aero-scheduler`)** — Implements a closed-loop joint multi-objective adaptive controller (`AeroAdaptiveController`) alongside established baselines (`Fifo`, `StaticBatch`, `ThroughputGreedy`), prefix-aware paged KV-cache (`PrefixKvCache`), and length-bucketed batching to prevent head-of-line tail latency spikes.
 4. **AERO Benchmark (`crates/aero-benchmark` & `python/aero_bench`)** — Executes controlled, repeated-trial experiments with 95% confidence intervals, exports raw CSV/JSON/Markdown reports, and generates **explicit Accept/Reject optimization proposals** without blindly mutating application code.
+5. **AERO AirLLM Intelligence Engine (`python/aero_bench/aaie`)** — Integrates optional [lyogavin/airllm](https://github.com/lyogavin/airllm) layer-wise streaming with memory/KV/activation/storage estimation, explainable backend selection (`aero plan`), bounded async shard prefetching, hardware compatibility checks (CUDA vs. Intel XPU vs. MPS vs. CPU), and historical adaptive learning. See [`docs/AAIE_ARCHITECTURE.md`](docs/AAIE_ARCHITECTURE.md).
 
 ## Workspace Layout
 
