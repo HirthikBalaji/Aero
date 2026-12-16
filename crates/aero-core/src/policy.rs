@@ -64,6 +64,141 @@ impl Default for PrefetchStrategy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcoExecutionMode {
+    Offline,
+    AsyncBackground,
+    Disabled,
+}
+
+impl Default for AcoExecutionMode {
+    fn default() -> Self {
+        Self::Offline
+    }
+}
+
+/// Centralized configuration for the Latency-Aware Ant Colony Optimization (ACO)
+/// PromptProcessing subsystem.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AcoConfig {
+    pub enabled: bool,
+    pub execution_mode: AcoExecutionMode,
+    pub online_strategy_lookup: bool,
+    pub background_learning: bool,
+    pub default_fallback: bool,
+
+    pub ants_per_iteration: usize,
+    pub iterations: usize,
+
+    pub alpha: f64,
+    pub beta: f64,
+    pub evaporation_rate: f64,
+
+    pub online_overhead_budget_ms: f64,
+
+    pub pheromone_min: f64,
+    pub pheromone_max: f64,
+
+    pub max_background_workers: usize,
+    pub feedback_queue_size: usize,
+
+    pub persist_snapshots: bool,
+    pub automatic_rollback: bool,
+    pub snapshot_path: Option<String>,
+    pub max_history_records: usize,
+    pub redact_prompts: bool,
+    pub seed: u64,
+}
+
+impl Default for AcoConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            execution_mode: AcoExecutionMode::Offline,
+            online_strategy_lookup: true,
+            background_learning: true,
+            default_fallback: true,
+            ants_per_iteration: 8,
+            iterations: 5,
+            alpha: 1.0,
+            beta: 2.0,
+            evaporation_rate: 0.25,
+            online_overhead_budget_ms: 5.0,
+            pheromone_min: 0.01,
+            pheromone_max: 10.0,
+            max_background_workers: 1,
+            feedback_queue_size: 1000,
+            persist_snapshots: true,
+            automatic_rollback: true,
+            snapshot_path: None,
+            max_history_records: 5000,
+            redact_prompts: true,
+            seed: 42,
+        }
+    }
+}
+
+impl AcoConfig {
+    /// Validates all ACO configuration invariants, returning `AeroError::InvalidConfig` on violation.
+    pub fn validate(&self) -> crate::Result<()> {
+        if self.ants_per_iteration == 0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.ants_per_iteration must be >= 1".to_string(),
+            ));
+        }
+        if self.iterations == 0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.iterations must be >= 1".to_string(),
+            ));
+        }
+        if !self.alpha.is_finite() || self.alpha < 0.0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.alpha must be finite and >= 0.0".to_string(),
+            ));
+        }
+        if !self.beta.is_finite() || self.beta < 0.0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.beta must be finite and >= 0.0".to_string(),
+            ));
+        }
+        if !self.evaporation_rate.is_finite()
+            || self.evaporation_rate <= 0.0
+            || self.evaporation_rate >= 1.0
+        {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.evaporation_rate must be in (0.0, 1.0)".to_string(),
+            ));
+        }
+        if !self.online_overhead_budget_ms.is_finite() || self.online_overhead_budget_ms <= 0.0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.online_overhead_budget_ms must be > 0.0".to_string(),
+            ));
+        }
+        if !self.pheromone_min.is_finite()
+            || !self.pheromone_max.is_finite()
+            || self.pheromone_min <= 0.0
+            || self.pheromone_min >= self.pheromone_max
+        {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.pheromone_min must be > 0.0 and < aco.pheromone_max".to_string(),
+            ));
+        }
+        if self.max_background_workers == 0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.max_background_workers must be >= 1".to_string(),
+            ));
+        }
+        if self.feedback_queue_size == 0 {
+            return Err(crate::AeroError::InvalidConfig(
+                "aco.feedback_queue_size must be >= 1".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Optional configuration block for the AERO AirLLM Intelligence Engine (AAIE).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]

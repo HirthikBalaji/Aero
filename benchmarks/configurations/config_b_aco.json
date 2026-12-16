@@ -1,0 +1,17 @@
+{
+  "name": "config_b_aco_online",
+  "description": "Configuration B: AERO + ACO Online Selection (cached validated snapshot)",
+  "aco": {
+    "enabled": true,
+    "execution_mode": "offline",
+    "online_strategy_lookup": true,
+    "background_learning": true,
+    "default_fallback": true,
+    "ants_per_iteration": 8,
+    "iterations": 5,
+    "alpha": 1.0,
+    "beta": 2.0,
+    "evaporation_rate": 0.25,
+    "online_overhead_budget_ms": 5.0
+  }
+}

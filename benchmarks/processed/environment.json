@@ -1,0 +1,23 @@
+{
+  "timestamp": "2026-12-16T10:16:18.092862+00:00",
+  "os": "Windows-11-10.0.26300-SP0",
+  "python_version": "3.13.14",
+  "torch_version": "2.15.0+xpu",
+  "xpu_available": true,
+  "cuda_available": false,
+  "cpu_model": "Intel(R) Core(TM) Ultra 7 155H",
+  "cpu_physical_cores": 16,
+  "cpu_logical_threads": 22,
+  "ram_total_mb": 15866.0078125,
+  "gpu_model": "Intel(R) Arc(TM) Graphics",
+  "gpu_vendor": "intel_xpu",
+  "gpu_vram_mb": 7933.00390625,
+  "gpu_unified_memory": true,
+  "model_name": "aero-tiny-llama-1.5b-q4km",
+  "model_architecture": "llama",
+  "model_quantization": "Q4_K_M",
+  "model_context_length": 8192,
+  "model_params_m": 1500.0,
+  "cold_start_wall_ms_baseline": 1948.2291999738663,
+  "cold_start_wall_ms_aco": 1404.4473000103608
+}

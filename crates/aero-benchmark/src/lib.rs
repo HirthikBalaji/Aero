@@ -1,14 +1,15 @@
+use aero_aco::{ACOOptimizer, AcoMetricsSnapshot};
 use aero_adapters::{
     load_model_descriptor, BackendMode, CalibratedBackend, InferenceBackend, NativeRustBackend,
     PythonBridgeBackend,
 };
 use aero_core::{
-    compute_ci95, AeroError, AirLlmConfig, ExecutionPolicy, HardwareProfile, InferenceRequest,
-    ModelDescriptor, OptimizationProposal, PolicyTrialAggregate, ProposalStatus, RequestKind,
-    Result, SlaTargets, WorkloadSummary, WorkloadTrace,
+    compute_ci95, AcoConfig, AeroError, AirLlmConfig, ExecutionPolicy, HardwareProfile,
+    InferenceRequest, ModelDescriptor, OptimizationProposal, PolicyTrialAggregate, ProposalStatus,
+    RequestKind, Result, SlaTargets, WorkloadSummary, WorkloadTrace,
 };
 use aero_profiler::HardwareProfiler;
-use aero_scheduler::run_workload;
+use aero_scheduler::run_workload_with_aco;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -32,6 +33,8 @@ pub struct ExperimentConfig {
     pub output_dir: String,
     #[serde(default)]
     pub airllm: AirLlmConfig,
+    #[serde(default)]
+    pub aco: AcoConfig,
 }
 
 fn default_trials() -> usize {
@@ -54,6 +57,8 @@ pub struct ExperimentReport {
     pub sla_targets: SlaTargets,
     pub results: Vec<PolicyTrialAggregate>,
     pub proposals: Vec<OptimizationProposal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aco_metrics: Option<AcoMetricsSnapshot>,
 }
 
 pub fn load_experiment_config(path: &Path) -> Result<ExperimentConfig> {
@@ -209,6 +214,13 @@ pub fn make_backend_with_config(
 
 /// Runs a controlled multi-policy experiment with repeated trials and 95% confidence intervals.
 pub fn run_experiment(config: &ExperimentConfig, base_dir: Option<&Path>) -> Result<ExperimentReport> {
+    config.aco.validate()?;
+    let aco_opt = if config.aco.enabled {
+        Some(ACOOptimizer::initialize(config.aco.clone())?)
+    } else {
+        None
+    };
+
     let mut airllm_cfg = config.airllm.clone();
     let hw = HardwareProfiler::probe(true);
     let model = load_model_descriptor(&config.model)?;
@@ -252,13 +264,14 @@ pub fn run_experiment(config: &ExperimentConfig, base_dir: Option<&Path>) -> Res
                     req.arrival_time_ms += jitter;
                 }
             }
-            let outcome = run_workload(
+            let outcome = run_workload_with_aco(
                 &trial_trace,
                 &initial_policy,
                 &model,
                 &hw,
                 &config.sla,
                 backend.as_ref(),
+                aco_opt.as_ref(),
             )?;
             tps_vals.push(outcome.metrics.throughput_tokens_per_sec);
             p50_vals.push(outcome.metrics.e2e_latency.p50_ms);
@@ -292,6 +305,11 @@ pub fn run_experiment(config: &ExperimentConfig, base_dir: Option<&Path>) -> Res
     }
 
     let proposals = build_proposals(&results);
+    let aco_metrics = aco_opt.as_ref().map(|o| {
+        let m = o.get_metrics();
+        o.shutdown();
+        m
+    });
 
     Ok(ExperimentReport {
         experiment_name: config.name.clone(),
@@ -302,6 +320,7 @@ pub fn run_experiment(config: &ExperimentConfig, base_dir: Option<&Path>) -> Res
         sla_targets: config.sla.clone(),
         results,
         proposals,
+        aco_metrics,
     })
 }
 

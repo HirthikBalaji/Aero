@@ -1,0 +1,12 @@
+{
+  "name": "config_c_aco_fallback",
+  "description": "Configuration C: AERO + ACO with Forced Default Fallback (instrumentation overhead)",
+  "aco": {
+    "enabled": true,
+    "execution_mode": "offline",
+    "online_strategy_lookup": false,
+    "background_learning": false,
+    "default_fallback": true,
+    "online_overhead_budget_ms": 5.0
+  }
+}

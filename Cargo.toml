@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/aero-core",
+    "crates/aero-aco",
     "crates/aero-profiler",
     "crates/aero-analyzer",
     "crates/aero-scheduler",

@@ -1,0 +1,206 @@
+{
+  "name": "aero_real_llm_multiturn_suite_v1",
+  "description": "Real LLM accuracy benchmark covering GSM8K math, HumanEval Python coding, Multi-turn context retention, and Structured JSON extraction",
+  "tasks": [
+    {
+      "task_id": "gsm8k_01",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "Janet's ducks lay 16 eggs per day. She eats three for breakfast every morning and bakes muffins for her friends every day with four. She sells the remainder at the farmers' market daily for $2 per fresh duck egg. How much in dollars does she make every day at the farmers' market? End your answer with #### <number>."
+      ],
+      "expected": "18",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 256
+    },
+    {
+      "task_id": "gsm8k_02",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "A robe takes 2 bolts of blue fiber and half that much white fiber. How many bolts in total does it take? End your answer with #### <number>."
+      ],
+      "expected": "3",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "gsm8k_03",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "Josh decides to try flipping a house. He buys a house for $80,000 and then puts in $50,000 in repairs. This increased the value of the house by 150%. How much profit did he make? End your answer with #### <number>."
+      ],
+      "expected": "70000",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 256
+    },
+    {
+      "task_id": "gsm8k_04",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "James decides to run 3 sprints 3 times a week. He runs 60 meters each sprint. How many total meters does he run a week? End your answer with #### <number>."
+      ],
+      "expected": "540",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "gsm8k_05",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "Wendi brings 15 cups of feed to her chickens in the morning, 25 cups in the afternoon, and gives the remaining 20 cups in the evening. If each chicken eats 3 cups per day, how many chickens does Wendi have? End your answer with #### <number>."
+      ],
+      "expected": "20",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 220
+    },
+    {
+      "task_id": "gsm8k_06",
+      "benchmark": "gsm8k",
+      "category": "mathematical_reasoning",
+      "kind": "chat",
+      "turns": [
+        "A train travels at 60 miles per hour for 2.5 hours, then slows to 40 miles per hour for 1.5 hours. What is the total distance traveled in miles? End your answer with #### <number>."
+      ],
+      "expected": "210",
+      "eval_type": "gsm8k_numeric",
+      "max_new_tokens": 220
+    },
+    {
+      "task_id": "humaneval_01",
+      "benchmark": "humaneval",
+      "category": "coding",
+      "kind": "completion",
+      "turns": [
+        "Write ONLY a Python function `has_close_elements(numbers: list[float], threshold: float) -> bool` that returns True if any two numbers in `numbers` are closer to each other than `threshold`. Wrap the code in ```python ... ```."
+      ],
+      "entry_point": "has_close_elements",
+      "test_code": "assert has_close_elements([1.0, 2.0, 3.0], 0.5) is False\nassert has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3) is True\nassert has_close_elements([1.0, 2.0, 5.9, 4.0, 5.0], 0.95) is True",
+      "eval_type": "humaneval_exec",
+      "max_new_tokens": 256
+    },
+    {
+      "task_id": "humaneval_02",
+      "benchmark": "humaneval",
+      "category": "coding",
+      "kind": "completion",
+      "turns": [
+        "Write ONLY a Python function `truncate_number(number: float) -> float` that returns the decimal part of a positive floating point number (e.g. 3.5 -> 0.5). Wrap the code in ```python ... ```."
+      ],
+      "entry_point": "truncate_number",
+      "test_code": "assert abs(truncate_number(3.5) - 0.5) < 1e-6\nassert abs(truncate_number(1.33) - 0.33) < 1e-6\nassert abs(truncate_number(123.456) - 0.456) < 1e-6",
+      "eval_type": "humaneval_exec",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "humaneval_03",
+      "benchmark": "humaneval",
+      "category": "coding",
+      "kind": "completion",
+      "turns": [
+        "Write ONLY a Python function `is_palindrome(text: str) -> bool` that checks if `text` is a palindrome (case-sensitive). Wrap the code in ```python ... ```."
+      ],
+      "entry_point": "is_palindrome",
+      "test_code": "assert is_palindrome('') is True\nassert is_palindrome('aba') is True\nassert is_palindrome('aaaaa') is True\nassert is_palindrome('zbcd') is False",
+      "eval_type": "humaneval_exec",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "humaneval_04",
+      "benchmark": "humaneval",
+      "category": "coding",
+      "kind": "completion",
+      "turns": [
+        "Write ONLY a Python function `sum_to_n(n: int) -> int` that returns the sum of integers from 1 to `n` inclusive. Wrap the code in ```python ... ```."
+      ],
+      "entry_point": "sum_to_n",
+      "test_code": "assert sum_to_n(30) == 465\nassert sum_to_n(100) == 5050\nassert sum_to_n(5) == 15\nassert sum_to_n(1) == 1",
+      "eval_type": "humaneval_exec",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "humaneval_05",
+      "benchmark": "humaneval",
+      "category": "coding",
+      "kind": "completion",
+      "turns": [
+        "Write ONLY a Python function `remove_vowels(text: str) -> str` that removes all vowels (a, e, i, o, u, case-insensitive) from `text`. Wrap the code in ```python ... ```."
+      ],
+      "entry_point": "remove_vowels",
+      "test_code": "assert remove_vowels('') == ''\nassert remove_vowels('abcdef') == 'bcdf'\nassert remove_vowels('aaaaa') == ''\nassert remove_vowels('aaBAA') == 'B'",
+      "eval_type": "humaneval_exec",
+      "max_new_tokens": 192
+    },
+    {
+      "task_id": "multiturn_01",
+      "benchmark": "multiturn_qa",
+      "category": "long_context",
+      "kind": "rag_query",
+      "turns": [
+        "Read the following system specification carefully:\n\n\n[Spec A] The AERO Online Execution Plane has a latency budget of 5 ms and must never wait for colony exploration.\n\n\n[Spec B] The Offline Optimization Plane uses evaporation rate 0.25 and pheromone bounds [0.01, 10.0].\n\n\n[Spec C] Snapshots are validated with an FNV-1a checksum before atomic swap.\n\n\nAcknowledge with 'READY'.",
+        "Based on the specification above, what is the online latency budget in milliseconds and what checksum algorithm validates snapshots?"
+      ],
+      "expected": ["5", "fnv-1a"],
+      "eval_type": "keyword_all",
+      "max_new_tokens": 128
+    },
+    {
+      "task_id": "multiturn_02",
+      "benchmark": "multiturn_qa",
+      "category": "complex_multi_step",
+      "kind": "chat",
+      "turns": [
+        "We have 3 servers: Alpha (16 cores, 32 GB RAM), Beta (8 cores, 64 GB RAM), and Gamma (32 cores, 16 GB RAM). Remember these specs and reply 'OK'.",
+        "Which server has the most RAM, and which server has the most CPU cores? Answer concisely."
+      ],
+      "expected": ["beta", "gamma"],
+      "eval_type": "keyword_all",
+      "max_new_tokens": 128
+    },
+    {
+      "task_id": "multiturn_03",
+      "benchmark": "multiturn_qa",
+      "category": "summarization",
+      "kind": "batch_summarization",
+      "turns": [
+        "Document:\n\n\nSection 1: Prefill processes all input tokens in parallel and is compute-bound.\n\n\nSection 2: Decode generates one token per step and is memory-bandwidth bound.\n\n\nSection 3: Prefix KV caching reuses shared prompt prefixes to skip redundant prefill.\n\n\nSummarize this in 2 bullet points.",
+        "Which phase in your summary is memory-bandwidth bound?"
+      ],
+      "expected": ["decode"],
+      "eval_type": "keyword_all",
+      "max_new_tokens": 96
+    },
+    {
+      "task_id": "struct_01",
+      "benchmark": "structured_json",
+      "category": "structured_extraction",
+      "kind": "completion",
+      "turns": [
+        "Extract ONLY a valid JSON object with keys `cpu`, `cores`, and `vram_gb` from this text: 'Host uses Intel Ultra 7 with 16 cores and 8 GB VRAM.' Output raw JSON only."
+      ],
+      "expected": ["cpu", "cores", "vram_gb"],
+      "eval_type": "json_keys",
+      "max_new_tokens": 128
+    },
+    {
+      "task_id": "struct_02",
+      "benchmark": "structured_json",
+      "category": "structured_extraction",
+      "kind": "completion",
+      "turns": [
+        "Extract ONLY a valid JSON object with keys `policy`, `p95_ms`, and `sla_pass` from: 'policy=aero_adaptive p95_ms=395.5 sla_pass=true'. Output raw JSON only."
+      ],
+      "expected": ["policy", "p95_ms", "sla_pass"],
+      "eval_type": "json_keys",
+      "max_new_tokens": 128
+    }
+  ]
+}

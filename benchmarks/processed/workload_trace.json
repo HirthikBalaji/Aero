@@ -1,0 +1,246 @@
+{
+  "name": "aero_aco_benchmark_suite_v1",
+  "description": "Reproducible synthetic prompt benchmark suite across 8 categories and 3 complexity levels",
+  "requests": [
+    {
+      "id": "sf_low",
+      "arrival_time_ms": 0.0,
+      "prompt": "What is the boiling point of water at standard atmospheric pressure?",
+      "prompt_tokens": 16,
+      "max_new_tokens": 16,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "sf_med",
+      "arrival_time_ms": 12.0,
+      "prompt": "Explain the difference between L1 cache and DRAM latency in modern x86_64 CPUs.",
+      "prompt_tokens": 32,
+      "max_new_tokens": 32,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "sf_high",
+      "arrival_time_ms": 24.0,
+      "prompt": "List the six execution stages measured by AERO during an LLM inference request and state their order.",
+      "prompt_tokens": 48,
+      "max_new_tokens": 48,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "math_low",
+      "arrival_time_ms": 36.0,
+      "prompt": "Calculate 17 * 24 + 12.",
+      "prompt_tokens": 16,
+      "max_new_tokens": 16,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "math_med",
+      "arrival_time_ms": 48.0,
+      "prompt": "Solve the quadratic equation 3x^2 - 12x + 9 = 0 for all real roots.",
+      "prompt_tokens": 36,
+      "max_new_tokens": 40,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "math_high",
+      "arrival_time_ms": 60.0,
+      "prompt": "Prove that the arithmetic mean of two positive numbers a and b is always greater than or equal to their geometric mean, and compute the equality condition.",
+      "prompt_tokens": 64,
+      "max_new_tokens": 64,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "code_low",
+      "arrival_time_ms": 72.0,
+      "prompt": "fn add(a: i32, b: i32) -> i32 { // implement integer addition",
+      "prompt_tokens": 24,
+      "max_new_tokens": 24,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "code_med",
+      "arrival_time_ms": 84.0,
+      "prompt": "def binary_search(arr, target):\n    # implement O(log n) binary search in Python",
+      "prompt_tokens": 44,
+      "max_new_tokens": 48,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "code_high",
+      "arrival_time_ms": 96.0,
+      "prompt": "```rust\npub fn merge_intervals(mut intervals: Vec<(i32, i32)>) -> Vec<(i32, i32)> {\n    // sort and merge overlapping intervals in O(n log n)\n```",
+      "prompt_tokens": 72,
+      "max_new_tokens": 64,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "sum_low",
+      "arrival_time_ms": 108.0,
+      "prompt": "Summarize: PagedAttention partitions KV cache into fixed-size blocks to reduce memory fragmentation.",
+      "prompt_tokens": 32,
+      "max_new_tokens": 24,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "batch_summarization"
+    },
+    {
+      "id": "sum_med",
+      "arrival_time_ms": 120.0,
+      "prompt": "Summarize the key points: Continuous batching schedules new requests at iteration boundaries rather than waiting for an entire static batch to finish, improving GPU utilization and reducing tail latency.",
+      "prompt_tokens": 128,
+      "max_new_tokens": 36,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "batch_summarization"
+    },
+    {
+      "id": "sum_high",
+      "arrival_time_ms": 132.0,
+      "prompt": "Summarize the following architecture notes:\n\n\nSection 1: The prefill phase processes all prompt tokens in parallel and is typically compute-bound.\n\n\nSection 2: The decode phase generates one token per step and is memory-bandwidth bound at small batch sizes.\n\n\nSection 3: Chunked prefill interleaves prefill chunks with decode steps to protect inter-token latency.",
+      "prompt_tokens": 256,
+      "max_new_tokens": 48,
+      "prefix_key": "pfx_summarization",
+      "shared_prefix_tokens": 64,
+      "kind": "batch_summarization"
+    },
+    {
+      "id": "lc_low",
+      "arrival_time_ms": 144.0,
+      "prompt": "Context: AERO probes CPU, RAM, and GPU rooflines before selecting a placement policy.\n\n\nQuestion: What does AERO probe before selecting placement?",
+      "prompt_tokens": 512,
+      "max_new_tokens": 24,
+      "prefix_key": "pfx_long_context",
+      "shared_prefix_tokens": 64,
+      "kind": "rag_query"
+    },
+    {
+      "id": "lc_med",
+      "arrival_time_ms": 156.0,
+      "prompt": "Document:\n\n\n[Note 1] Prefix KV caching reuses shared system prompt activations across turns.\n\n\n[Note 2] Hybrid offload splits layers between CPU and GPU when VRAM is constrained.\n\n\n[Note 3] Pinned zero-copy reduces H2D transfer overhead.\n\n\nQuestion: Which mechanism reduces H2D transfer overhead?",
+      "prompt_tokens": 1024,
+      "max_new_tokens": 32,
+      "prefix_key": "pfx_long_context",
+      "shared_prefix_tokens": 64,
+      "kind": "rag_query"
+    },
+    {
+      "id": "lc_high",
+      "arrival_time_ms": 168.0,
+      "prompt": "Long Technical Specification:\n\n\nParagraph A: The online execution plane must never wait for colony exploration.\n\n\nParagraph B: Pheromone updates occur asynchronously in a bounded worker.\n\n\nParagraph C: Snapshots are validated with an FNV-1a checksum before atomic swap.\n\n\nQuestion: How are snapshots validated before publication?",
+      "prompt_tokens": 1536,
+      "max_new_tokens": 40,
+      "prefix_key": "pfx_long_context",
+      "shared_prefix_tokens": 64,
+      "kind": "rag_query"
+    },
+    {
+      "id": "ms_low",
+      "arrival_time_ms": 180.0,
+      "prompt": "Compare FIFO scheduling and static micro-batching in two steps.",
+      "prompt_tokens": 32,
+      "max_new_tokens": 32,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "ms_med",
+      "arrival_time_ms": 192.0,
+      "prompt": "Analyze step by step how shared prefix caching affects prefill compute and KV memory pressure.",
+      "prompt_tokens": 96,
+      "max_new_tokens": 48,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "ms_high",
+      "arrival_time_ms": 204.0,
+      "prompt": "Design a step-by-step plan to benchmark TTFT, prefill, and decode separately without double-counting queue wait time.",
+      "prompt_tokens": 192,
+      "max_new_tokens": 64,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "se_low",
+      "arrival_time_ms": 216.0,
+      "prompt": "Extract JSON schema {name, cores} from: Intel Core Ultra 7 155H has 16 cores.",
+      "prompt_tokens": 32,
+      "max_new_tokens": 24,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "se_med",
+      "arrival_time_ms": 228.0,
+      "prompt": "Extract JSON fields {policy, p95_ms, sla_pass} from log: policy=aero_adaptive p95_ms=210.4 sla_pass=true.",
+      "prompt_tokens": 64,
+      "max_new_tokens": 32,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "se_high",
+      "arrival_time_ms": 240.0,
+      "prompt": "Parse the following telemetry record into valid JSON schema {request_id, ttft_ms, prefill_ms, decode_ms}: req=r-42 ttft=18.2 prefill=12.1 decode=44.5.",
+      "prompt_tokens": 128,
+      "max_new_tokens": 48,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "completion"
+    },
+    {
+      "id": "cg_low",
+      "arrival_time_ms": 252.0,
+      "prompt": "Write a two-line haiku about low-latency inference.",
+      "prompt_tokens": 20,
+      "max_new_tokens": 24,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "cg_med",
+      "arrival_time_ms": 264.0,
+      "prompt": "Write a short story paragraph about an ant colony optimizing a data pipeline.",
+      "prompt_tokens": 48,
+      "max_new_tokens": 48,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    },
+    {
+      "id": "cg_high",
+      "arrival_time_ms": 276.0,
+      "prompt": "Brainstorm three creative analogies explaining why asynchronous pheromone learning avoids blocking online inference.",
+      "prompt_tokens": 96,
+      "max_new_tokens": 64,
+      "prefix_key": null,
+      "shared_prefix_tokens": 0,
+      "kind": "chat"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "ablation_study": [
+    {
+      "mean_fitness": 0.767359297810122,
+      "mean_overhead_ms": 0.049999999999999996,
+      "variant": "1_static_pipeline"
+    },
+    {
+      "mean_fitness": 0.8155973592058955,
+      "mean_overhead_ms": 0.23888888888888882,
+      "variant": "2_rule_based"
+    },
+    {
+      "mean_fitness": 0.8265708127370187,
+      "mean_overhead_ms": 0.25222222222222224,
+      "variant": "3_random_selection"
+    },
+    {
+      "mean_fitness": 0.8621902243686768,
+      "mean_overhead_ms": 0.4255555555555556,
+      "variant": "4_aco_no_persistence"
+    },
+    {
+      "mean_fitness": 0.8904373237188073,
+      "mean_overhead_ms": 0.5755555555555556,
+      "variant": "5_aco_with_persistence"
+    },
+    {
+      "mean_fitness": 0.8963869305355576,
+      "mean_overhead_ms": 0.6688888888888889,
+      "variant": "6_full_aco_adaptive_offline"
+    }
+  ],
+  "trials": 15,
+  "ttft_comparison": {
+    "A_no_aco": {
+      "p50_ms": 135.83671188668856,
+      "p95_ms": 693.091425061522,
+      "p99_ms": 860.9616953317923,
+      "prompt_tokens": 16440,
+      "throughput_tps": 2642.891338702796
+    },
+    "B_cached_aco": {
+      "incremental_ttft_p50_delta_ms": 0.0,
+      "p50_ms": 135.83671188668856,
+      "p95_ms": 693.091425061522,
+      "p99_ms": 860.9616953317923,
+      "pp_overhead_ms": 0.0109,
+      "prompt_tokens": 16440,
+      "throughput_tps": 2642.891338702796
+    },
+    "C_disabled_instrumented": {
+      "p50_ms": 135.83671188668856,
+      "p95_ms": 693.091425061522,
+      "p99_ms": 860.9616953317923,
+      "pp_overhead_ms": 0.012799999999999999,
+      "prompt_tokens": 16440,
+      "throughput_tps": 2642.891338702796
+    }
+  },
+  "offline_bench_wall_ms": 2506.7427000030875
+}

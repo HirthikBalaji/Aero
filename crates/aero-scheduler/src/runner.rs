@@ -1,5 +1,6 @@
 use crate::controller::AeroAdaptiveController;
 use crate::kv_cache::PrefixKvCache;
+use aero_aco::{ACOOptimizer, AcoMetricsSnapshot, FeedbackRecord, PromptProcessingResult};
 use aero_adapters::InferenceBackend;
 use aero_analyzer::BottleneckAnalyzer;
 use aero_core::{
@@ -18,6 +19,7 @@ pub struct RunOutcome {
     pub diagnosis: BottleneckDiagnosis,
     pub decisions: Vec<SchedulerDecisionEvent>,
     pub total_wall_ms: f64,
+    pub aco_metrics: Option<AcoMetricsSnapshot>,
 }
 
 /// Executes a workload trace under a chosen policy and backend, collecting full telemetry
@@ -30,6 +32,19 @@ pub fn run_workload(
     sla: &SlaTargets,
     backend: &dyn InferenceBackend,
 ) -> Result<RunOutcome> {
+    run_workload_with_aco(trace, initial_policy, model, hw, sla, backend, None)
+}
+
+/// Executes a workload trace with optional Latency-Aware ACO PromptProcessing on the Online Execution Plane.
+pub fn run_workload_with_aco(
+    trace: &WorkloadTrace,
+    initial_policy: &ExecutionPolicy,
+    model: &ModelDescriptor,
+    hw: &HardwareProfile,
+    sla: &SlaTargets,
+    backend: &dyn InferenceBackend,
+    aco: Option<&ACOOptimizer>,
+) -> Result<RunOutcome> {
     let summary = trace.summarize();
     let mut requests = trace.requests.clone();
     requests.sort_by(|a, b| {
@@ -37,6 +52,27 @@ pub fn run_workload(
             .partial_cmp(&b.arrival_time_ms)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+
+    // Online PromptProcessing stage: lightweight feature extraction + atomic snapshot lookup + bounded transforms.
+    let pp_results: Vec<Option<PromptProcessingResult>> = if let Some(optimizer) = aco {
+        requests
+            .iter_mut()
+            .map(|req| {
+                let res = optimizer.process_prompt(
+                    req.prompt.as_deref(),
+                    req.prompt_tokens,
+                    req.shared_prefix_tokens,
+                    req.kind,
+                );
+                req.prompt = res.processed_prompt.clone();
+                req.prompt_tokens = res.adjusted_prompt_tokens;
+                req.shared_prefix_tokens = res.adjusted_shared_prefix_tokens;
+                Some(res)
+            })
+            .collect()
+    } else {
+        vec![None; requests.len()]
+    };
 
     let mut controller = AeroAdaptiveController::new();
     let (mut policy, mut decisions) = if initial_policy.mode == SchedulerMode::AeroAdaptive {
@@ -189,6 +225,37 @@ pub fn run_workload(
         let concurrency_divisor = (policy.concurrency_limit.max(1) as f64).sqrt().min(2.2);
         sim_clock_ms = dispatch_clock + (batch_exec_ms / concurrency_divisor);
 
+        if let Some(optimizer) = aco {
+            for (local_i, rec) in batch_records.iter().enumerate() {
+                optimizer.metrics_registry().record_inference_timings(
+                    rec.ttft_ms,
+                    rec.timings.queue_wait_ms,
+                    rec.timings.prefill_compute_ms,
+                    rec.timings.decode_compute_ms,
+                    0.0,
+                );
+                if let Some(Some(pp)) = pp_results.get(idx + local_i) {
+                    optimizer.submit_feedback(FeedbackRecord {
+                        strategy_id: pp.strategy_id.clone(),
+                        category: pp.features.category,
+                        complexity: pp.features.complexity,
+                        processing_duration_ms: pp.overhead_ms,
+                        input_tokens: rec.prompt_tokens,
+                        output_tokens: rec.generated_tokens,
+                        benchmark_correctness: None,
+                        quality_score: if rec.ttft_ms <= sla.max_ttft_ms {
+                            0.9
+                        } else {
+                            0.65
+                        },
+                        failed: false,
+                        failure_reason: None,
+                        operations: pp.operations_executed.clone(),
+                    });
+                }
+            }
+        }
+
         all_records.extend(batch_records);
         idx = batch_end;
 
@@ -228,6 +295,7 @@ pub fn run_workload(
         diagnosis,
         decisions,
         total_wall_ms,
+        aco_metrics: aco.map(|o| o.get_metrics()),
     })
 }
 
@@ -281,5 +349,78 @@ mod tests {
             res_aero.metrics.throughput_tokens_per_sec > res_fifo.metrics.throughput_tokens_per_sec
         );
         assert!(res_aero.metrics.kv_cache_hit_rate_pct > 20.0);
+    }
+
+    #[test]
+    fn test_run_workload_with_aco_enabled_and_disabled() {
+        let hw = HardwareProfiler::probe(false);
+        let model = ModelDescriptor::synthetic_llm("test-1.5b", 1500.0);
+        let sla = SlaTargets::default();
+        let requests = vec![
+            InferenceRequest {
+                id: "aco-1".into(),
+                arrival_time_ms: 0.0,
+                prompt: Some("What is 2+2?".into()),
+                prompt_tokens: 16,
+                max_new_tokens: 16,
+                prefix_key: None,
+                shared_prefix_tokens: 0,
+                kind: RequestKind::Chat,
+                sla_deadline_ms: None,
+                payload_transfer_bytes: None,
+            },
+            InferenceRequest {
+                id: "aco-2".into(),
+                arrival_time_ms: 10.0,
+                prompt: Some("Analyze this long context...\n\n\nDetails...\n\n\nMore...".into()),
+                prompt_tokens: 1024,
+                max_new_tokens: 32,
+                prefix_key: Some("doc".into()),
+                shared_prefix_tokens: 64,
+                kind: RequestKind::RagQuery,
+                sla_deadline_ms: None,
+                payload_transfer_bytes: None,
+            },
+        ];
+        let trace = WorkloadTrace {
+            name: "aco_sched_test".into(),
+            description: "ACO scheduler integration".into(),
+            requests,
+        };
+        let policy = ExecutionPolicy::aero_initial(hw.gpu.available);
+
+        let aco_on = ACOOptimizer::initialize(aero_core::AcoConfig::default()).unwrap();
+        let out_on = run_workload_with_aco(
+            &trace,
+            &policy,
+            &model,
+            &hw,
+            &sla,
+            &CalibratedBackend,
+            Some(&aco_on),
+        )
+        .unwrap();
+        assert_eq!(out_on.records.len(), 2);
+        let m_on = out_on.aco_metrics.unwrap();
+        assert_eq!(m_on.aco_strategy_selected_total, 2);
+        aco_on.shutdown();
+
+        let mut cfg_off = aero_core::AcoConfig::default();
+        cfg_off.enabled = false;
+        let aco_off = ACOOptimizer::initialize(cfg_off).unwrap();
+        let out_off = run_workload_with_aco(
+            &trace,
+            &policy,
+            &model,
+            &hw,
+            &sla,
+            &CalibratedBackend,
+            Some(&aco_off),
+        )
+        .unwrap();
+        assert_eq!(out_off.records.len(), 2);
+        let m_off = out_off.aco_metrics.unwrap();
+        assert_eq!(m_off.aco_strategy_fallback_total, 2);
+        aco_off.shutdown();
     }
 }

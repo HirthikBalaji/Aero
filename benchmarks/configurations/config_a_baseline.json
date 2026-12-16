@@ -1,0 +1,7 @@
+{
+  "name": "config_a_baseline",
+  "description": "Configuration A: Original AERO (ACO disabled)",
+  "aco": {
+    "enabled": false
+  }
+}
